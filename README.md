@@ -55,6 +55,8 @@ A number of atlases are in development; those available currently are shown in t
 | [Columbia Cuttlefish Atlas](https://doi.org/10.1016/j.cub.2023.06.007) | 50 micron | 6-7 months | MRI | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#columbia-cuttlefish-atlas) |
 | [Kocher Bumblebee Brain Atlas](https://doi.org/10.1016/j.cub.2022.04.066) | 2.542 x 1.2407 x 1.2407 micron | Adult Worker | Confocal | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#kocher-bumblebee-brain-atlas) |
 | Drosophila Wing Disc instar3 Atlas| 2 micron | 3rd Instar Larvae | Confocal | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#Drosophila-wing-disc-instar3-atlas) |
+| [Virtual Fly Brain JRC2018Unisex neuropils atlas](https://www.virtualflybrain.org/blog/2022/01/01/jrc-2018-templates-rois-jrc2018/) | 0.5189161 x 1.0 x 0.5189161 micron | Adult | Confocal | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#virtual-fly-brain-jrc2018unisex-neuropils-atlas) |
+| [Virtual Fly Brain JRC2018Unisex VNC atlas](https://www.virtualflybrain.org/term/adult-vnc-neuropils-court2020-court2020/) | 0.4 micron | Adult | Confocal | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#virtual-fly-brain-jrc2018unisex-vnc-atlas) |
 | [DeMBA Developmental Mouse Brain Atlas](https://doi.org/10.1038/s41467-025-63177-9) | 10, 20, and 25 micron | every day from P04 to P56  | MRI, STPT, LSFM | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#demba-developmental-mouse-brain-atlas) |
 | [Dorr MRI Mouse Atlas](https://doi.org/10.1016/j.neuroimage.2008.03.037) | 32 micron | 12 week old | MRI | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#dorr-mri-mouse-atlas) |
 | [CArea Mouse Atlas](https://doi.org/10.64898/2026.01.20.700446 ) | 25 micron | P56 | Nissl | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#carea-mouse-atlas) |
@@ -64,12 +66,17 @@ A number of atlases are in development; those available currently are shown in t
 | [Duke Mouse Brain Atlas](https://doi.org/10.1126/sciadv.adq8089) | 15, 25, 50, 75, 100, and 150 micron | P90 ± 2 days | MRI | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#duke-mouse-brain-atlas) |
 | [Hoops Tawny Dragon Brain Atlas](https://doi.org/10.1007/s00429-021-02282-z) | 20 micron | Adult | MRI | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#hoops-tawny-dragon-brain-atlas) |
 | [Duke Developmental Rat Brain Atlas](https://doi.org/10.1016/j.neuroimage.2013.01.017) | 25 micron | P0, P2, P4, P8, P12, P18, P24, P40 and P80 | MRI | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#duke-developmental-rat-brain-atlas) |
+| [Allen CCFv1 Mouse Brain Atlas](https://doi.org/10.1038/nature05453) | 25 micron | P56 | Nissl | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#allen-ccfv1-mouse-brain-atlas) |
+| [LAMBADA Developmental Mouse Brain Atlas](https://doi.org/10.1016/j.cell.2026.03.013) | 25 micron | P3, P5, P7, P9, P12, P14 and P21 | LSFM | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#lambada-developmental-mouse-brain-atlas) |
+| [Allen MOmap Mouse Brain atlas](https://doi.org/10.1016/j.cell.2026.08.046) | 10 micron | P56 | STPT | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#allen-momap-mouse-brain-atlas) |
+| [African Mole-rat Brain Atlas](https://doi.org/10.64898/2026.10.04.756554) | 20 micron | Adult | LSFM, additional references for fUSI | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#african-mole-rat-brain-atlas) |
 <!-- END_ATLAS_TABLE -->
 
 **Acronyms:**
 - **dpf**: Days Post Fertilisation
 - **E**: Embryonic day
 - **FISH**: Fluorescent In Situ Hybridisation
+- **fUSI**: Functional Ultrasound Imaging
 - **IHC**: Immunohistochemistry
 - **LSFM**: Light Sheet Fluorescent Microscopy
 - **MRI**: Magnetic Resonance Imaging
@@ -96,6 +103,7 @@ To see a list of atlases use `brainglobe_atlasapi.show_atlases`
 
 ```python
 from brainglobe_atlasapi import show_atlases
+
 show_atlases()
 #                                Brainglobe Atlases
 # ╭──────────────────────────────────┬────────────┬───────────────┬──────────────╮
@@ -120,6 +128,7 @@ e.g. for the 25um Allen Mouse Brain Atlas:
 
 ```python
 from brainglobe_atlasapi.bg_atlas import BrainGlobeAtlas
+
 atlas = BrainGlobeAtlas("allen_mouse_25um")
 ```
 
@@ -165,6 +174,7 @@ Each brain region can also be accessed by the acronym, e.g. for primary visual c
 
 ```python
 from pprint import pprint
+
 VISp = atlas.structures["VISp"]
 pprint(VISp)
 # {'acronym': 'VISp',
@@ -218,7 +228,7 @@ The raw data should be hosted on a publicly accessible repository so that anyone
 If you need to add any dependencies, please add them as an extra in the `pyproject.toml` file, e.g.:
 
 ```python
-[project.optional-dependencies]
+[project.optional - dependencies]
 allenmouse = ["allensdk"]
 newatlas = ["dependency_1", "dependency_2"]
 ```

@@ -207,6 +207,9 @@ def test_data_from_coords_out_of_brain(
         pytest.param((-1, 23, 52), False, id="negative voxel"),
         pytest.param((60, 40, -1), False, id="negative voxel, last axis"),
         pytest.param((6000, 4000, -50), True, id="negative microns"),
+        pytest.param(
+            (6000, 4000, -150), True, id="negative microns beyond one voxel"
+        ),
         pytest.param((132, 23, 52), False, id="past the end"),
     ],
 )

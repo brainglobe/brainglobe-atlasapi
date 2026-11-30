@@ -516,7 +516,8 @@ class Atlas(Generic[AtlasArray]):
         Raises
         ------
         IndexError
-            If the coordinates fall outside the atlas stack.
+            If the coordinates fall outside the atlas stack. Negative
+            coordinates are not wrapped around to the far side.
         """
         hem = self.hemispheres[self._idx_from_coords(coords, microns)]
         if self.dask:
@@ -556,7 +557,8 @@ class Atlas(Generic[AtlasArray]):
         Raises
         ------
         IndexError
-            If the coordinates fall outside the atlas stack.
+            If the coordinates fall outside the atlas stack. Negative
+            coordinates are not wrapped around to the far side.
         """
         rid = self.annotation[self._idx_from_coords(coords, microns)]
         if self.dask:

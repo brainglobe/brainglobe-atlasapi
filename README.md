@@ -71,12 +71,15 @@ A number of atlases are in development; those available currently are shown in t
 | [FeBls Female Allen Mouse Brain Atlas](https://world-wide.org/fens-24/novel-vivo-template-female-c40lw2ab) | 60 micron | 12-15 weeks old | MRI | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#febls-female-allen-mouse-brain-atlas) |
 | [FeBls Female DSURQE Mouse Brain Atlas](https://world-wide.org/fens-24/novel-vivo-template-female-c40lw2ab) | 60 micron | 12-15 weeks old | MRI | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#febls-female-dsurqe-mouse-brain-atlas) |
 | [FeBls Female TMBTA Mouse Brain Atlas](https://world-wide.org/fens-24/novel-vivo-template-female-c40lw2ab) | 60 micron | 12-15 weeks old | MRI | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#febls-female-tmbta-mouse-brain-atlas) |
+| [Allen MOmap Mouse Brain atlas](https://doi.org/10.1016/j.cell.2026.08.046) | 10 micron | P56 | STPT | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#allen-momap-mouse-brain-atlas) |
+| [African Mole-rat Brain Atlas](https://doi.org/10.64898/2026.10.04.756554) | 20 micron | Adult | LSFM, additional references for fUSI | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#african-mole-rat-brain-atlas) |
 <!-- END_ATLAS_TABLE -->
 
 **Acronyms:**
 - **dpf**: Days Post Fertilisation
 - **E**: Embryonic day
 - **FISH**: Fluorescent In Situ Hybridisation
+- **fUSI**: Functional Ultrasound Imaging
 - **IHC**: Immunohistochemistry
 - **LSFM**: Light Sheet Fluorescent Microscopy
 - **MRI**: Magnetic Resonance Imaging
@@ -103,6 +106,7 @@ To see a list of atlases use `brainglobe_atlasapi.show_atlases`
 
 ```python
 from brainglobe_atlasapi import show_atlases
+
 show_atlases()
 #                                Brainglobe Atlases
 # ╭──────────────────────────────────┬────────────┬───────────────┬──────────────╮
@@ -127,6 +131,7 @@ e.g. for the 25um Allen Mouse Brain Atlas:
 
 ```python
 from brainglobe_atlasapi.bg_atlas import BrainGlobeAtlas
+
 atlas = BrainGlobeAtlas("allen_mouse_25um")
 ```
 
@@ -172,6 +177,7 @@ Each brain region can also be accessed by the acronym, e.g. for primary visual c
 
 ```python
 from pprint import pprint
+
 VISp = atlas.structures["VISp"]
 pprint(VISp)
 # {'acronym': 'VISp',
@@ -225,7 +231,7 @@ The raw data should be hosted on a publicly accessible repository so that anyone
 If you need to add any dependencies, please add them as an extra in the `pyproject.toml` file, e.g.:
 
 ```python
-[project.optional-dependencies]
+[project.optional - dependencies]
 allenmouse = ["allensdk"]
 newatlas = ["dependency_1", "dependency_2"]
 ```

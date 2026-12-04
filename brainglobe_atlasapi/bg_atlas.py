@@ -19,12 +19,12 @@ import dask.array as da
 import numpy as np
 import numpy.typing as npt
 import s3fs
-from fsspec.callbacks import TqdmCallback
 from rich import print as rprint
 from rich.console import Console
 
 from brainglobe_atlasapi import config, core, descriptors
 from brainglobe_atlasapi.atlas_name import AtlasName
+from brainglobe_atlasapi.callback import AtlasCallback
 from brainglobe_atlasapi.descriptors import (
     V3_ANNOTATION_MAP_NAME,
     V3_ANNOTATION_MASKS_NAME,
@@ -78,8 +78,8 @@ class BrainGlobeAtlas(
         this to False to avoid waiting for remote server response on atlas
         instantiation and to suppress warnings.
     fn_update : Callable
-        Handler function to update during download. Takes completed and total
-        bytes.
+        Handler function to update during download. Takes the number of files
+        fetched so far and the total number of files to fetch.
     dask : bool
         If True, atlas array properties return dask arrays instead of loading
         them into memory as numpy arrays.
@@ -215,6 +215,7 @@ class BrainGlobeAtlas(
             resolution=self._resolution,
             remote=self._remote,
             dask=dask,
+            fn_update=fn_update,
         )
 
         if check_latest:
@@ -450,7 +451,11 @@ class BrainGlobeAtlas(
             f"Downloading {self.atlas_name} atlas "
             f"v{folder_version_to_dotted(remote_version_str)} manifest:"
         )
-        self.fs.get(remote_path, local_path, callback=TqdmCallback())
+        self.fs.get(
+            remote_path,
+            local_path,
+            callback=AtlasCallback(self.fn_update),
+        )
         self.metadata = read_json(local_path)
 
         try:
@@ -472,7 +477,7 @@ class BrainGlobeAtlas(
                     remote_terminology_path,
                     local_terminology_path,
                     recursive=True,
-                    callback=TqdmCallback(),
+                    callback=AtlasCallback(self.fn_update),
                 )
 
             # Download coordinate space files
@@ -492,7 +497,7 @@ class BrainGlobeAtlas(
                     remote_coordspace_path,
                     local_coordspace_path,
                     recursive=True,
-                    callback=TqdmCallback(),
+                    callback=AtlasCallback(self.fn_update),
                 )
 
             # Download annotation metadata files
@@ -512,7 +517,7 @@ class BrainGlobeAtlas(
                 self.fs.get(
                     remote_root_metadata_path,
                     local_annotation_path / V3_ANNOTATION_NAME,
-                    callback=TqdmCallback(),
+                    callback=AtlasCallback(self.fn_update),
                 )
                 mesh_path = local_annotation_path / V3_MESHES_DIRECTORY
                 mesh_path.mkdir(parents=True, exist_ok=True)
@@ -529,7 +534,7 @@ class BrainGlobeAtlas(
                     self.fs.get(
                         remote_masks_metadata,
                         str(local_annotation_path / V3_ANNOTATION_MASKS_NAME),
-                        callback=TqdmCallback(),
+                        callback=AtlasCallback(self.fn_update),
                     )
                     masks_annotation_values_path = (
                         annotation_location + f"/{V3_ANNOTATION_MASKS_NAME}"
@@ -541,7 +546,7 @@ class BrainGlobeAtlas(
                     self.fs.get(
                         remote_masks_annotation_values_path,
                         str(local_annotation_path / V3_ANNOTATION_MASKS_NAME),
-                        callback=TqdmCallback(),
+                        callback=AtlasCallback(self.fn_update),
                         recursive=True,
                     )
                 except FileNotFoundError as e:
@@ -568,7 +573,7 @@ class BrainGlobeAtlas(
                     self.fs.get(
                         remote_root_hemisphere_path,
                         local_annotation_path / V3_HEMISPHERES_NAME,
-                        callback=TqdmCallback(),
+                        callback=AtlasCallback(self.fn_update),
                     )
 
             # Download template metadata files
@@ -587,7 +592,7 @@ class BrainGlobeAtlas(
                 self.fs.get(
                     remote_root_metadata_path,
                     local_template_path / V3_TEMPLATE_NAME,
-                    callback=TqdmCallback(),
+                    callback=AtlasCallback(self.fn_update),
                 )
 
             additional_reference_names = self.metadata.get(
@@ -609,7 +614,7 @@ class BrainGlobeAtlas(
                     self.fs.get(
                         remote_root_metadata_path,
                         local_template_path / V3_TEMPLATE_NAME,
-                        callback=TqdmCallback(),
+                        callback=AtlasCallback(self.fn_update),
                     )
             # Reset local_full_name to ensure it is updated with new location
             self._local_full_name = None

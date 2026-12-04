@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import warnings
 from collections import UserDict, deque
 from pathlib import Path
@@ -664,7 +665,7 @@ class Atlas(Generic[AtlasArray]):
 
         # Floor rather than truncate, so that e.g. -0.5 maps to voxel -1
         # (outside the atlas) and not to voxel 0.
-        idx = tuple(int(np.floor(c)) for c in coords)
+        idx = tuple(math.floor(c) for c in coords)
 
         # Negative indices would otherwise wrap around to the opposite
         # side of the stack instead of failing like indices past its end.

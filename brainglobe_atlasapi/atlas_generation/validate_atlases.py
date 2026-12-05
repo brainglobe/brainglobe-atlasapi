@@ -217,6 +217,63 @@ def open_for_visual_check(atlas: BrainGlobeAtlas) -> bool:
     return True
 
 
+
+def validate_root_mesh_not_clipped(
+    atlas: BrainGlobeAtlas, max_inward_loss_voxels: float = 2.0
+) -> bool:
+    """Check that the root mesh has not lost the annotation's outer extent.
+
+    The existing extent validator permits ten voxels of disagreement in either
+    direction. This complementary check limits inward loss to two voxels,
+    allowing a small displacement from surface extraction and smoothing.
+    It detects clipping that changes the bounding box, not local surface loss
+    that leaves all six extrema unchanged.
+
+    Parameters
+    ----------
+    atlas : BrainGlobeAtlas
+        Atlas whose root mesh and nonzero annotation describe the same object.
+    max_inward_loss_voxels : float, optional
+        Maximum allowed inward loss on each side, in voxels along that axis.
+
+    Returns
+    -------
+    bool
+        True when neither side of any axis exceeds the inward-loss limit.
+
+    Raises
+    ------
+    AssertionError
+        If the annotation or mesh is empty, or a side exceeds the limit.
+    ValueError
+        If the tolerance is negative or nonfinite.
+    """
+    if not np.isfinite(max_inward_loss_voxels) or max_inward_loss_voxels < 0:
+        raise ValueError(
+            "max_inward_loss_voxels must be finite and nonnegative"
+        )
+    annotation = np.asarray(atlas.annotation)
+    points = np.asarray(atlas.mesh_from_structure("root").points)
+    assert points.size and np.isfinite(points).all(), (
+        "Root mesh is empty or nonfinite"
+    )
+    for axis, spacing in enumerate(atlas.resolution):
+        other_axes = tuple(i for i in range(3) if i != axis)
+        occupied = np.flatnonzero(np.any(annotation != 0, axis=other_axes))
+        assert occupied.size, "Annotation contains no nonzero voxels"
+        lower, upper = occupied[[0, -1]] * spacing
+        for side, loss in (
+            ("lower", (points[:, axis].min() - lower) / spacing),
+            ("upper", (upper - points[:, axis].max()) / spacing),
+        ):
+            assert loss <= max_inward_loss_voxels, (
+                f"Root mesh may be clipped on axis {axis}, {side} side: "
+                f"inward loss {loss:.3g} voxels exceeds "
+                f"{max_inward_loss_voxels:g} voxels"
+            )
+    return True
+
+
 def validate_checksum(atlas: BrainGlobeAtlas) -> bool:
     """Validate the atlas checksum (not implemented).
 
@@ -670,6 +727,7 @@ def get_all_validation_functions():
     return [
         validate_atlas_files,
         validate_mesh_matches_image_extents,
+        validate_root_mesh_not_clipped,
         open_for_visual_check,
         validate_checksum,
         validate_image_dimensions,

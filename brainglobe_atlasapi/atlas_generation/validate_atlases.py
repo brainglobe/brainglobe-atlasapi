@@ -217,7 +217,6 @@ def open_for_visual_check(atlas: BrainGlobeAtlas) -> bool:
     return True
 
 
-
 def validate_root_mesh_not_clipped(
     atlas: BrainGlobeAtlas, max_inward_loss_voxels: float = 2.0
 ) -> bool:

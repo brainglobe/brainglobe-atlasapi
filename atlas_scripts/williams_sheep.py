@@ -117,8 +117,11 @@ def retrieve_reference_and_annotation():
     reference = reference.astype(np.uint16)
 
     # Collapse hemisphere-specific IDs into one. Use L ids
-    annotation = np.where((annotation % 10 == 5).any() and annotation > 50, annotation + 5, annotation)
-    annotation = np.where((annotation % 10 == 5).any() and annotation < 50, annotation - 5, annotation)
+    annotation = np.where((annotation % 10 == 5) & (annotation > 50), annotation + 5, annotation)
+    annotation = np.where((annotation % 10 == 5) & (annotation < 50), annotation - 5, annotation)
+    
+    # Fix stray id for 31
+    annotation = np.where(annotation == 31, annotation -1, annotation)
     
     annotation = annotation.astype(np.uint32)
     return reference, annotation
@@ -290,8 +293,6 @@ if __name__ == "__main__":
         meshes_dict=meshes_dict,
         working_dir=BG_ROOT_DIR,
         hemispheres_stack=None,
-        cleanup_files=False,
-        compress=True,
         scale_meshes=True,
         additional_references=additional_references,
         atlas_packager=ATLAS_PACKAGER,

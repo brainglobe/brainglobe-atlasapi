@@ -234,7 +234,7 @@ def retrieve_or_construct_meshes(annotated_volume, structures):
         save_path=Path(BG_ROOT_DIR),
         volume=annotated_volume,
         structures_list=structures,
-        closing_n_iters=2,
+        closing_n_iters=5,
         decimate_fraction=0.2,
         smooth=False,
         parallel=True,

@@ -8,16 +8,12 @@ and then wraps it up into the BrainGlobe atlas format.
 
 from pathlib import Path
 
-from matplotlib.pylab import sample
-import nibabel as nib
 import numpy as np
-import xmltodict
 import pooch
-
-import json
+import xmltodict
+from brainglobe_utils.IO.image import load_any
 
 from brainglobe_atlasapi import utils
-from brainglobe_utils.IO.image import load_any
 from brainglobe_atlasapi.atlas_generation.mesh_utils import (
     construct_meshes_from_annotation,
 )
@@ -117,12 +113,16 @@ def retrieve_reference_and_annotation():
     reference = reference.astype(np.uint16)
 
     # Collapse hemisphere-specific IDs into one. Use L ids
-    annotation = np.where((annotation % 10 == 5) & (annotation > 50), annotation + 5, annotation)
-    annotation = np.where((annotation % 10 == 5) & (annotation < 50), annotation - 5, annotation)
-    
+    annotation = np.where(
+        (annotation % 10 == 5) & (annotation > 50), annotation + 5, annotation
+    )
+    annotation = np.where(
+        (annotation % 10 == 5) & (annotation < 50), annotation - 5, annotation
+    )
+
     # Fix stray id for 31
-    annotation = np.where(annotation == 31, annotation -1, annotation)
-    
+    annotation = np.where(annotation == 31, annotation - 1, annotation)
+
     annotation = annotation.astype(np.uint32)
     return reference, annotation
 
@@ -172,23 +172,25 @@ def retrieve_structure_information():
     """
     with open(LABELS_PATH, "r") as f:
         structures_xml = f.read()
-    
+
     structures_dict = xmltodict.parse(structures_xml)
-    
+
     name_id = []
-    
+
     for row in structures_dict["Workbook"]["Worksheet"]["Table"]["Row"]:
         if len(row["Cell"]) < 3:
             continue
         if row["Cell"][1]["Data"]["@ss:Type"] != "Number":
             continue
         name_id.append(
-            (row["Cell"][0]["Data"]["#text"],
-             int(row["Cell"][1]["Data"]["#text"]))
+            (
+                row["Cell"][0]["Data"]["#text"],
+                int(row["Cell"][1]["Data"]["#text"]),
+            )
         )
-    
+
     rgbs = generate_pseudorandom_rgbs(len(name_id), 2026)
-    
+
     structures_by_id: dict[int, dict] = {
         ROOT_ID: {
             "id": ROOT_ID,

@@ -160,7 +160,7 @@ AtlasName: TypeAlias = Literal[
     "duke_dev_rat_p80_25um",
     "eurasian_blackcap_25um",
     "example_mouse_100um",
-    "hoops_tawny_dragon_50um",
+    "hoops_tawny_dragon_20um",
     "kim_dev_mouse_e11-5_lsfm_20um",
     "kim_dev_mouse_e11-5_mri-adc_31.5um",
     "kim_dev_mouse_e11-5_mri-dwi_31.5um",
@@ -246,6 +246,5 @@ AtlasName: TypeAlias = Literal[
     "vfb_jrc2018u_vnc_fly_0.4um",
     "whs_sd_rat_39um",
     "whs_sd_swc_female_rat_39um",
-    "hoops_tawny_dragon_20um",
     "williams_sheep_500um",
 ]

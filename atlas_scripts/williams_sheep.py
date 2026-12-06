@@ -8,10 +8,13 @@ and then wraps it up into the BrainGlobe atlas format.
 
 from pathlib import Path
 
+from matplotlib.pylab import sample
 import nibabel as nib
 import numpy as np
-import pandas as pd
+import xmltodict
 import pooch
+
+import json
 
 from brainglobe_atlasapi import utils
 from brainglobe_utils.IO.image import load_any
@@ -33,12 +36,12 @@ RESOLUTION = 500
 
 SKIP_DOWNLOADS_IF_PRESENT = True
 
-REFERENCE_URL = "https://uc8e1f605eaa7b92c86e8e2d98c8.dl.dropboxusercontent.com/cd/0/get/DNT2BZjsRYgeJ4X2oovN24O8al1Y6kQhhknb4C8etprDjXb4SSQ5Byv_D2RT7XSqY0OBlVnVwK4VDO1_jBvKOMAcdFDuvJq9miGOUHbk5JIsIGueypCM1ieKBdx1bOH_uyEf6uMcKSyBEyig4Snzkzrs/file?dl=1#"
-ANNOTATION_URL = "https://uca7d50a84bc7eb1899737390ba2.dl.dropboxusercontent.com/cd/0/get/DNTKJLUAVs7fonFCPJSLB_XulnbLT7N4L079_WHVOF8K7piBV6mnzd2REUho45Hjtt6Mcu00xWkSWzgZWspXzmIziIkWZzC_sbqp1VS7VkgRFg0j9sQD2pEgsohvGAAZwnGrjd-M1hYNAsDqqnoiXl0Y/file?dl=1#"
+REFERENCE_URL = "https://www.dropbox.com/scl/fi/6dvipo734u6rupqu9bua1/ovine_05mm.zip?rlkey=iaei0ryez45ugeylo9ysy4ljs&st=tcdir0se&dl=1"
+ANNOTATION_URL = "https://www.dropbox.com/scl/fi/we4rysia8oit4wwakdnz9/Neuromorphometrics_sheep_V1.0.zip?rlkey=51f28wcgsbetx8mmz20ttx44r&st=vd385y47&dl=1"
 
 REFERENCE_FNAME = "ovine_model_05.nii"
 ANNOTATION_FNAME = "ovine_model_labels.nii"
-LABELS_FNAME = "Neuromorphometrics_sheep_V1.0.xlsx"
+LABELS_FNAME = "Neuromorphometrics_sheep_V1.0.xml"
 
 BG_ROOT_DIR = Path.home() / "brainglobe_workingdir" / ATLAS_NAME
 DOWNLOAD_DIR_PATH = BG_ROOT_DIR / "downloads"
@@ -77,9 +80,8 @@ def download_resources():
     if should_fetch(REFERENCE_PATH):
         pooch.retrieve(
             url=REFERENCE_URL,
-            known_hash=None,
+            known_hash="53ea2b6a9f3f9e96d10db0ff3f70abd941636c09c90dbba3371ea25a02e489da",
             path=DOWNLOAD_DIR_PATH,
-            fname=REFERENCE_FNAME,
             progressbar=True,
             processor=pooch.Unzip(extract_dir=""),
         )
@@ -87,9 +89,8 @@ def download_resources():
     if should_fetch(ANNOTATION_PATH) or should_fetch(LABELS_PATH):
         pooch.retrieve(
             url=ANNOTATION_URL,
-            known_hash=None,
+            known_hash="a51d62e863f4037f4393c0e8288251fcf866a66833335b9aaa380d2df9deb2a3",
             path=DOWNLOAD_DIR_PATH,
-            fname=ANNOTATION_FNAME,
             progressbar=True,
             processor=pooch.Unzip(extract_dir=""),
         )
@@ -116,8 +117,8 @@ def retrieve_reference_and_annotation():
     reference = reference.astype(np.uint16)
 
     # Collapse hemisphere-specific IDs into one. Use L ids
-    annotation = np.where(annotation % 10 == 5 and annotation > 50, annotation + 5, annotation)
-    annotation = np.where(annotation % 10 == 5 and annotation < 50, annotation - 5, annotation)
+    annotation = np.where((annotation % 10 == 5).any() and annotation > 50, annotation + 5, annotation)
+    annotation = np.where((annotation % 10 == 5).any() and annotation < 50, annotation - 5, annotation)
     
     annotation = annotation.astype(np.uint32)
     return reference, annotation
@@ -166,32 +167,25 @@ def retrieve_structure_information():
         A list of dictionaries, each containing information for a single
         atlas structure.
     """
-    xl = pd.ExcelFile(LABELS_PATH)
-    # xl.sheet_names # it has two excel sheets
-    # 'DevCCFv1_Ontology', 'README'
-    df = xl.parse("DevCCFv1_Ontology", header=1)
-    df = df[["Acronym", "ID16", "Name", "Structure ID Path16", "R", "G", "B"]]
-    df.rename(
-        columns={
-            "Acronym": "acronym",
-            "ID16": "id",
-            "Name": "name",
-            "Structure ID Path16": "structure_id_path",
-            "R": "r",
-            "G": "g",
-            "B": "b",
-        },
-        inplace=True,
-    )
-    structures = list(df.to_dict(orient="index").values())
-    for structure in structures:
-        if structure["acronym"] == "mouse":
-            structure["acronym"] = "root"
-        structure_path = structure["structure_id_path"]
-        structure["structure_id_path"] = [
-            int(id) for id in structure_path.strip("/").split("/")
-        ]
-    labels = pd.read_csv(LABELS_PATH)
+    with open(LABELS_PATH, "r") as f:
+        structures_xml = f.read()
+    
+    structures_dict = xmltodict.parse(structures_xml)
+    
+    name_id = []
+    
+    for row in structures_dict["Workbook"]["Worksheet"]["Table"]["Row"]:
+        if len(row["Cell"]) < 3:
+            continue
+        if row["Cell"][1]["Data"]["@ss:Type"] != "Number":
+            continue
+        name_id.append(
+            (row["Cell"][0]["Data"]["#text"],
+             int(row["Cell"][1]["Data"]["#text"]))
+        )
+    
+    rgbs = generate_pseudorandom_rgbs(len(name_id), 2026)
+    
     structures_by_id: dict[int, dict] = {
         ROOT_ID: {
             "id": ROOT_ID,
@@ -201,31 +195,19 @@ def retrieve_structure_information():
             "rgb_triplet": [255, 255, 255],
         }
     }
-    rgbs = generate_pseudorandom_rgbs(labels.shape[0], 1337)
 
-    for index, row in labels.iterrows():
-        id = int(row["left label"])
-        name = row["Structure"].strip('"')
-        acronym = row["abbreviation"].strip()
+    for i, region in enumerate(name_id):
+        id = region[1]
+        name = region[0]
+        acronym = name
         structure_id_path = [ROOT_ID, id]
         structures_by_id[id] = {
             "id": id,
             "name": name,
             "acronym": acronym,
             "structure_id_path": structure_id_path,
-            "rgb_triplet": rgbs[index],
+            "rgb_triplet": rgbs[i],
         }
-
-    # Amend some duplicate names and aconyms in the provided data
-    structures_by_id[75]["name"] = (
-        "Dorsal Nucleus of the Inferior Reticular Formation"
-    )
-    structures_by_id[75]["acronym"] = "DIRtF"
-
-    structures_by_id[215]["acronym"] = "DLT"
-
-    structures_by_id[109]["acronym"] = "IPD"
-    structures_by_id[110]["acronym"] = "IPV"
 
     structures = list(structures_by_id.values())
     structures.sort(key=lambda s: (len(s["structure_id_path"]), s["id"]))

@@ -29,6 +29,8 @@ repos:
     rev: v2.4.1
     hooks:
       - id: mypy
+        # Atlas packaging scripts are not type-checked
+        exclude: ^atlas_scripts/
         additional_dependencies:
           - types-setuptools
           - types-requests

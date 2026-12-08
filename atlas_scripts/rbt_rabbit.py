@@ -161,7 +161,7 @@ def retrieve_reference_and_annotation(resolution: int):
     return reference, annotation
 
 
-def retrieve_hemisphere_map(annotation_volume):
+def retrieve_hemisphere_map():
     """
     Retrieve a hemisphere map for the atlas.
 
@@ -171,11 +171,10 @@ def retrieve_hemisphere_map(annotation_volume):
 
     Returns
     -------
-    hemispheres_stack: numpy.ndarray
-        A 3D array with the same shape as annotation, all values are 1 (L).
+    None
+        None as the atlas is symmetrical.
     """
-    hemispheres_stack = np.where(annotation_volume > 0, 1, 0).astype(np.uint8)
-    return hemispheres_stack
+    return None
 
 
 def retrieve_structure_information():
@@ -353,7 +352,7 @@ if __name__ == "__main__":
         references.append(reference_volume)
         annotations.append(annotated_volume)
 
-        hemispheres_stack = retrieve_hemisphere_map(annotated_volume)
+        hemispheres_stack = retrieve_hemisphere_map()
         hemispheres.append(hemispheres_stack)
 
         structures = retrieve_structure_information()

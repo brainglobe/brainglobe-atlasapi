@@ -16,7 +16,7 @@ repos:
       - id: requirements-txt-fixer
       - id: trailing-whitespace
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.3
+    rev: v0.17.6
     hooks:
       - id: ruff
         args:
@@ -26,15 +26,17 @@ repos:
           - --config=pyproject.toml
 
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.13.0
+    rev: v2.4.1
     hooks:
       - id: mypy
+        # Atlas packaging scripts are not type-checked
+        exclude: ^atlas_scripts/
         additional_dependencies:
           - types-setuptools
           - types-requests
 
   - repo: https://github.com/mgedmin/check-manifest
-    rev: "0.50"
+    rev: "0.51"
     hooks:
       - id: check-manifest
         args: [--no-build-isolation]

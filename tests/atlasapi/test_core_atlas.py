@@ -201,6 +201,19 @@ def test_data_from_coords_out_of_brain(
     )
 
 
+def test_data_from_coords_out_of_brain_with_hierarchy_lev(atlas):
+    """Querying an unannotated voxel with hierarchy_lev returns the same
+    fallback as without it instead of raising KeyError.
+    """
+    coords = (1, 1, 1)
+
+    assert atlas.structure_from_coords(coords, hierarchy_lev=1) == 0
+    assert (
+        atlas.structure_from_coords(coords, as_acronym=True, hierarchy_lev=1)
+        == "Outside atlas"
+    )
+
+
 @pytest.mark.parametrize(
     "coords, microns",
     [

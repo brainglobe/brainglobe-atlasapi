@@ -565,18 +565,16 @@ class Atlas(Generic[AtlasArray]):
         if self.dask:
             rid = int(rid.compute())
 
-        # If we want to cut the result at some high level of the hierarchy:
-        if hierarchy_lev is not None:
-            rid = self.structures[rid]["structure_id_path"][hierarchy_lev]
-
-        if as_acronym:
-            try:
+        try:
+            d = self.structures[rid]
+            # If we want to cut the result at some high level of the hierarchy:
+            if hierarchy_lev is not None:
+                rid = d["structure_id_path"][hierarchy_lev]
                 d = self.structures[rid]
-                return d["acronym"]
-            except KeyError:
-                return key_error_string
-        else:
-            return rid
+        except KeyError:
+            return key_error_string if as_acronym else rid
+
+        return d["acronym"] if as_acronym else rid
 
     # Meshes-related methods:
     def _get_from_structure(self, structure, key):

@@ -641,32 +641,6 @@ def test_atlas_passes_fn_update_to_additional_references(atlas):
     assert core_atlas.additional_references.fn_update is handler
 
 
-def test_additional_ref_dict_reports_download_progress(temp_path, mocker):
-    """A lazy additional reference download reports through `fn_update`.
-
-    `AdditionalRefDict.__getitem__` used to reach for `self.fn_update`, which
-    was never set on it, so this path raised `AttributeError` as soon as an
-    atlas built with a handler touched an additional reference.
-    """
-    handler = mocker.Mock()
-    fake_data = [
-        {
-            "name": "allen-adult-mouse-stpt-template",
-            "version": "2015",
-            "location": "/templates/allen-adult-mouse-stpt-template/2015",
-        }
-    ]
-
-    add_ref_dict = AdditionalRefDict(
-        fake_data,
-        temp_path,
-        resolution=(100.0, 100.0, 100.0),
-        fn_update=handler,
-    )
-
-    assert add_ref_dict.fn_update is handler
-
-
 def test_hemispheres_synthesized_when_asset_absent(atlas, monkeypatch):
     """An asymmetric atlas synthesizes when the bucket holds no asset.
 

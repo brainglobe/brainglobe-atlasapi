@@ -658,9 +658,9 @@ def _validate_component_metadata_shape(
         If `component` is not a dict, is missing a required key, a key
         has the wrong type, or a nested sub-dict fails the same checks.
     """
-    assert isinstance(
-        component, dict
-    ), f"{label} should be a dict, but got {type(component).__name__}."
+    assert isinstance(component, dict), (
+        f"{label} should be a dict, but got {type(component).__name__}."
+    )
 
     for key in ("name", "version", "location"):
         assert key in component, f"{label} is missing key: {key}"

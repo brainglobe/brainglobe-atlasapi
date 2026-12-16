@@ -6,6 +6,7 @@ annotation and structure data, processes it to create an atlas,
 and then wraps it up into the BrainGlobe atlas format.
 """
 
+import re
 import json
 from pathlib import Path
 
@@ -65,6 +66,9 @@ T2W_REFERENCE_HASHES = {
 
 LABELS_URL = "https://hnu-bie.github.io/data/colormap.json"
 
+IDS_URL = "https://china.scidb.cn/download?fileId=f8ab5dc5cd6bd65e0d4b9396127a37bf&traceId=3073c18b-cc1b-4c2a-bc13-67a25f824791"
+
+
 REFERENCE_FNAMES = {
     150: "tpl-RBTV1_res-015_T1w.nii.gz",
     330: "tpl-RBTV1_res-033_T1w.nii.gz",
@@ -81,6 +85,8 @@ ANNOTATION_FNAMES = {
 }
 
 LABELS_FNAME = "colormap.json"
+
+IDS_FNAME = "tpl-RBTV1_desc-BilateralAtlas_labels.txt"
 
 BG_ROOT_DIR = Path.home() / "brainglobe_workingdir" / ATLAS_NAME
 DOWNLOAD_DIR_PATH = BG_ROOT_DIR / "downloads"
@@ -102,11 +108,13 @@ def download_resources(resolution: int):
     reference_path = DOWNLOAD_DIR_PATH / REFERENCE_FNAMES[resolution]
     annotation_path = DOWNLOAD_DIR_PATH / ANNOTATION_FNAMES[resolution]
     labels_path = DOWNLOAD_DIR_PATH / LABELS_FNAME
+    ids_path = DOWNLOAD_DIR_PATH / IDS_FNAME
 
     needs_download = (
         (not reference_path.exists())
         or (not annotation_path.exists())
         or (not labels_path.exists())
+        or (not ids_path.exists())
     )
     if needs_download:
         utils.check_internet_connection()
@@ -140,6 +148,15 @@ def download_resources(resolution: int):
             known_hash="d7ac68d58e73d6142883ee29c5cee937d2608eda4ec786f71bdddf914e631dc2",
             path=DOWNLOAD_DIR_PATH,
             fname=LABELS_FNAME,
+            progressbar=True,
+        )
+    
+    if should_fetch(ids_path):
+        pooch.retrieve(
+            url=IDS_URL,
+            known_hash="b7bf875291ec3723056ed487977da0a9441946fa128c7e5b2746b45a6e130735",
+            path=DOWNLOAD_DIR_PATH,
+            fname=IDS_FNAME,
             progressbar=True,
         )
 
@@ -213,9 +230,9 @@ def retrieve_structure_information():
         labels_data = json.load(f)
 
     for region in labels_data:
-        structures_by_name[region["name"]] = {
+        structures_by_name[region["name"].removesuffix("-unspecified")] = {
             "id": region["id"],
-            "name": region["name"],
+            "name": region["name"].removesuffix("-unspecified"),
             "acronym": region["abbreviation"],
             "structure_name_path": region["hierarchy"],
             "rgb_triplet": region["color"][:3],
@@ -226,11 +243,65 @@ def retrieve_structure_information():
         if region["name"] == "Parietal Cortex":
             structures_by_name[region["name"]]["acronym"] = "PCx"
 
+        ids_path = DOWNLOAD_DIR_PATH / IDS_FNAME
+
+    # Update the IDs using the information from the .txt file
+    # .txt label file format:
+    # Index R G B A VIS MSH Name
+
+    # Use regex parsing for consistency
+    line_re = re.compile(r"\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+).+\s+\"(.+)\"")
+
+    # Open labels file to get structure information
+    with open(ids_path, "r") as f:
+        labels_data = f.read().splitlines()
+    for _, label in enumerate(labels_data):
+        if not label.strip() or label.lstrip().startswith("#"):
+            continue
+        m = line_re.match(label)
+
+        # Skip malformed lines
+        if not m:
+            continue
+
+        # Skip background, root and hemisphere specific labels
+        id = int(m.group(1))
+        name = m.group(5)
+        if id == 0:
+            continue
+        
+        # Fix typo in name for "Columna descendens fomicis"
+        if name == "Columna descendens fomicis":
+            name = "Columna descendens fornicis"
+        
+        # Fix missing space in name
+        if name =="Pespedunculi cerebri, CruS cerebri": 
+            name = "Pes pedunculi cerebri, Crus cerebri"
+            
+        # Fix inconsistencies between names
+        if name == "Transverse fibers of pons":
+            name = "Transverse fibers"
+        if name == "Optic tract":
+            name = "Tractus opticus"
+        if name == "Geniculate bodies":
+            name = "Geniculate Body"
+        
+        # Create a typo to make sure regions can be matched, to be fixed later
+        if name == "Hypothalamus":
+            name = "Hypothalmus"
+        
+        
+        # Replace the json IDs with txt IDs of regions matched by name or acronym
+        for region in structures_by_name.values():
+            if region["name"].lower() == name.lower() or region["acronym"].lower() == name.lower():
+                region["id"] = id
+                break
+    
     # Create new regions for parent regions missing from hierarchy
     new_id = 60
     for region in structures_by_name.copy().values():
         for i, parent_name in enumerate(region["structure_name_path"]):
-            parent_name = parent_name.strip()
+            parent_name = parent_name.strip().removesuffix("-unspecified")
             if parent_name not in structures_by_name:
                 structures_by_name[parent_name] = {
                     "id": new_id,
@@ -251,7 +322,7 @@ def retrieve_structure_information():
         structure_id_path = []
         duplicate = False
         for name in region["structure_name_path"]:
-            name = name.strip()
+            name = name.strip().removesuffix("-unspecified")
             if duplicate == False or name not in (
                 "Cerebellum",
                 "Fiber tracts",
@@ -263,6 +334,8 @@ def retrieve_structure_information():
         region["structure_id_path"] = structure_id_path
         del region["structure_name_path"]
 
+    # Fix earlier typo after inconsistencies have been resolved
+    structures_by_name["Hypothalmus"]["name"] = "Hypothalamus"
     structures = list(structures_by_name.values())
     structures.sort(key=lambda s: (len(s["structure_id_path"]), s["id"]))
     return structures

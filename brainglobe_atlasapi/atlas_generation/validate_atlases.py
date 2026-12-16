@@ -259,6 +259,11 @@ def validate_image_dimensions(atlas: BrainGlobeAtlas) -> bool:
         f"Annotation image has dimension: {atlas.annotation.shape}, "
         f"while template image has dimension {atlas.template.shape}."
     )
+    assert atlas.hemispheres.shape == atlas.template.shape, (
+        "Hemisphere and template images have different dimensions. \n"
+        f"Hemisphere image has dimension: {atlas.hemispheres.shape}, "
+        f"while template image has dimension {atlas.template.shape}."
+    )
     return True
 
 

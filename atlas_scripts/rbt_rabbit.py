@@ -230,9 +230,11 @@ def retrieve_structure_information():
         labels_data = json.load(f)
 
     for region in labels_data:
-        structures_by_name[region["name"].removesuffix("-unspecified")] = {
+        if "-unspecified" in region["name"] and "Hippocampus" not in region["name"]:
+            continue
+        structures_by_name[region["name"]] = {
             "id": region["id"],
-            "name": region["name"].removesuffix("-unspecified"),
+            "name": region["name"],
             "acronym": region["abbreviation"],
             "structure_name_path": region["hierarchy"],
             "rgb_triplet": region["color"][:3],
@@ -243,14 +245,45 @@ def retrieve_structure_information():
         if region["name"] == "Parietal Cortex":
             structures_by_name[region["name"]]["acronym"] = "PCx"
 
-        ids_path = DOWNLOAD_DIR_PATH / IDS_FNAME
+    # Create new regions for parent regions missing from hierarchy
+    new_id = 60
+    for region in structures_by_name.copy().values():
+        for i, parent_name in enumerate(region["structure_name_path"]):
+            parent_name = parent_name.strip()
+            if parent_name not in structures_by_name:
+                structures_by_name[parent_name] = {
+                    "id": new_id,
+                    "name": parent_name,
+                    "acronym": parent_name,
+                    "structure_name_path": region["structure_name_path"][
+                        : i + 1
+                    ],
+                    "rgb_triplet": generate_pseudorandom_rgbs(1, seed=new_id)[
+                        0
+                    ],
+                }
+                new_id += 1
+
+
 
     # Update the IDs using the information from the .txt file
+    ids_path = DOWNLOAD_DIR_PATH / IDS_FNAME
     # .txt label file format:
     # Index R G B A VIS MSH Name
 
     # Use regex parsing for consistency
     line_re = re.compile(r"\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+).+\s+\"(.+)\"")
+    
+    # Various name replacements to ensure consistency with the .txt file
+    name_replacements = {
+        "Columna descendens fomicis": "Columna descendens fornicis",
+        "Pespedunculi cerebri, CruS cerebri": "Pes pedunculi cerebri, Crus cerebri",
+        "Transverse fibers of pons": "Transverse fibers",
+        "Optic tract": "Tractus opticus",
+        "Geniculate bodies": "Geniculate Body",
+        "Hippocampus": "Hippocampus-unspecified",
+        "Hypothalamus": "Hypothalmus",
+    }
 
     # Open labels file to get structure information
     with open(ids_path, "r") as f:
@@ -269,52 +302,15 @@ def retrieve_structure_information():
         name = m.group(5)
         if id == 0:
             continue
-        
-        # Fix typo in name for "Columna descendens fomicis"
-        if name == "Columna descendens fomicis":
-            name = "Columna descendens fornicis"
-        
-        # Fix missing space in name
-        if name =="Pespedunculi cerebri, CruS cerebri": 
-            name = "Pes pedunculi cerebri, Crus cerebri"
-            
-        # Fix inconsistencies between names
-        if name == "Transverse fibers of pons":
-            name = "Transverse fibers"
-        if name == "Optic tract":
-            name = "Tractus opticus"
-        if name == "Geniculate bodies":
-            name = "Geniculate Body"
-        
-        # Create a typo to make sure regions can be matched, to be fixed later
-        if name == "Hypothalamus":
-            name = "Hypothalmus"
-        
+
+        name = name_replacements.get(name, name)
         
         # Replace the json IDs with txt IDs of regions matched by name or acronym
         for region in structures_by_name.values():
             if region["name"].lower() == name.lower() or region["acronym"].lower() == name.lower():
                 region["id"] = id
                 break
-    
-    # Create new regions for parent regions missing from hierarchy
-    new_id = 60
-    for region in structures_by_name.copy().values():
-        for i, parent_name in enumerate(region["structure_name_path"]):
-            parent_name = parent_name.strip().removesuffix("-unspecified")
-            if parent_name not in structures_by_name:
-                structures_by_name[parent_name] = {
-                    "id": new_id,
-                    "name": parent_name,
-                    "acronym": parent_name,
-                    "structure_name_path": region["structure_name_path"][
-                        : i + 1
-                    ],
-                    "rgb_triplet": generate_pseudorandom_rgbs(1, seed=new_id)[
-                        0
-                    ],
-                }
-                new_id += 1
+
 
     # Replace structure_name_path with structure_id_path
     # Cerebellum, Fiber tracts and Medulla oblongata are repeated in structure_name_path
@@ -322,7 +318,7 @@ def retrieve_structure_information():
         structure_id_path = []
         duplicate = False
         for name in region["structure_name_path"]:
-            name = name.strip().removesuffix("-unspecified")
+            name = name.strip()
             if duplicate == False or name not in (
                 "Cerebellum",
                 "Fiber tracts",
@@ -336,6 +332,7 @@ def retrieve_structure_information():
 
     # Fix earlier typo after inconsistencies have been resolved
     structures_by_name["Hypothalmus"]["name"] = "Hypothalamus"
+    
     structures = list(structures_by_name.values())
     structures.sort(key=lambda s: (len(s["structure_id_path"]), s["id"]))
     return structures

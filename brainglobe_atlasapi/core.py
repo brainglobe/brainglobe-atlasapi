@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import math
 import warnings
 from collections import UserDict, deque
+from collections.abc import Callable
 from pathlib import Path
 from typing import (
     Dict,
@@ -26,9 +28,9 @@ import pandas as pd
 import s3fs
 import zarr
 from brainglobe_space import AnatomicalSpace
-from fsspec.callbacks import TqdmCallback
 
 from brainglobe_atlasapi import descriptors
+from brainglobe_atlasapi.callback import AtlasCallback
 from brainglobe_atlasapi.descriptors import (
     HEMISPHERES_DTYPE,
     V3_ANNOTATION_MAP_NAME,
@@ -110,6 +112,9 @@ class Atlas(Generic[AtlasArray]):
     dask : bool
         If True, atlas array properties return dask arrays instead of loading
         them into memory as numpy arrays.
+    fn_update : Callable, optional
+        Handler function to update during download. Takes the number of files
+        fetched so far and the total number of files to fetch.
     """
 
     left_hemisphere_value = 1
@@ -122,6 +127,7 @@ class Atlas(Generic[AtlasArray]):
         dask: Literal[False] = False,
         resolution: Optional[float] = None,
         remote: str = descriptors.DEFAULT_REMOTE,
+        fn_update: Callable | None = None,
     ) -> None: ...
 
     @overload
@@ -131,6 +137,7 @@ class Atlas(Generic[AtlasArray]):
         dask: Literal[True] = True,
         resolution: Optional[float] = None,
         remote: str = descriptors.DEFAULT_REMOTE,
+        fn_update: Callable | None = None,
     ) -> None: ...
 
     @overload
@@ -140,16 +147,19 @@ class Atlas(Generic[AtlasArray]):
         dask: bool = False,
         resolution: Optional[float] = None,
         remote: str = descriptors.DEFAULT_REMOTE,
+        fn_update: Callable | None = None,
     ) -> None: ...
 
     def __init__(
         self,
-        path: Union[str, Path],
+        path: str | Path,
         dask: bool = False,
         resolution: Optional[float] = None,
         remote: str = descriptors.DEFAULT_REMOTE,
+        fn_update: Callable | None = None,
     ):
         self.dask = dask
+        self.fn_update = fn_update
         self._template_pyramid_level = 0
         self._annotation_pyramid_level = 0
         self.fs = s3fs.S3FileSystem(anon=True)
@@ -243,6 +253,7 @@ class Atlas(Generic[AtlasArray]):
                 data_path=self.root_dir,
                 resolution=self.resolution,
                 remote=self._remote,
+                fn_update=self.fn_update,
             )
         except KeyError:
             warnings.warn(
@@ -327,7 +338,7 @@ class Atlas(Generic[AtlasArray]):
                 remote_path,
                 resolution_path,
                 recursive=True,
-                callback=TqdmCallback(),
+                callback=AtlasCallback(self.fn_update),
             )
 
         data = multiscale.images[self._template_pyramid_level].data
@@ -375,7 +386,7 @@ class Atlas(Generic[AtlasArray]):
                 remote_path,
                 resolution_path,
                 recursive=True,
-                callback=TqdmCallback(),
+                callback=AtlasCallback(self.fn_update),
             )
 
         data = multiscale.images[self._annotation_pyramid_level].data
@@ -481,7 +492,7 @@ class Atlas(Generic[AtlasArray]):
                     remote_path,
                     resolution_path,
                     recursive=True,
-                    callback=TqdmCallback(),
+                    callback=AtlasCallback(self.fn_update),
                 )
 
             data = multiscale.images[self._annotation_pyramid_level].data
@@ -513,6 +524,11 @@ class Atlas(Generic[AtlasArray]):
         int or string
             Hemisphere label.
 
+        Raises
+        ------
+        IndexError
+            If the coordinates fall outside the atlas stack. Negative
+            coordinates are not wrapped around to the far side.
         """
         hem = self.hemispheres[self._idx_from_coords(coords, microns)]
         if self.dask:
@@ -548,6 +564,12 @@ class Atlas(Generic[AtlasArray]):
         -------
         int or string
             Structure containing the coordinates.
+
+        Raises
+        ------
+        IndexError
+            If the coordinates fall outside the atlas stack. Negative
+            coordinates are not wrapped around to the far side.
         """
         rid = self.annotation[self._idx_from_coords(coords, microns)]
         if self.dask:
@@ -651,7 +673,20 @@ class Atlas(Generic[AtlasArray]):
         if microns:
             coords = [c / res for c, res in zip(coords, self.resolution)]
 
-        return tuple([int(c) for c in coords])
+        # Floor rather than truncate, so that e.g. -0.5 maps to voxel -1
+        # (outside the atlas) and not to voxel 0.
+        idx = tuple(math.floor(c) for c in coords)
+
+        # Negative indices would otherwise wrap around to the opposite
+        # side of the stack instead of failing like indices past its end.
+        for i, size in zip(idx, self.shape):
+            if not 0 <= i < size:
+                raise IndexError(
+                    f"Voxel {idx} is outside the atlas stack of shape "
+                    f"{self.shape}."
+                )
+
+        return idx
 
     def get_structure_ancestors(self, structure: Union[str, int]) -> List[str]:
         """Return a list of acronyms for all ancestors of a given structure.
@@ -871,7 +906,7 @@ class Atlas(Generic[AtlasArray]):
                     remote_path,
                     local_path,
                     recursive=True,
-                    callback=TqdmCallback(),
+                    callback=AtlasCallback(self.fn_update),
                 )
             except FileNotFoundError as e:
                 raise FileNotFoundError(
@@ -896,6 +931,7 @@ class AdditionalRefDict(UserDict):
         data_path,
         resolution: Tuple[float, float, float],
         remote=descriptors.DEFAULT_REMOTE,
+        fn_update: Callable | None = None,
         *args,
         **kwargs,
     ):
@@ -904,6 +940,7 @@ class AdditionalRefDict(UserDict):
         self.references_dict = {ref["name"]: ref for ref in references_list}
         self.resolution = resolution
         self.remote = remote
+        self.fn_update = fn_update
 
         super().__init__(*args, **kwargs)
 
@@ -968,7 +1005,7 @@ class AdditionalRefDict(UserDict):
                     remote_path,
                     resolution_path,
                     recursive=True,
-                    callback=TqdmCallback(),
+                    callback=AtlasCallback(self.fn_update),
                 )
             self.data[key] = multiscale.images[pyramid_level].data.compute()
 

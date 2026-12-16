@@ -201,6 +201,40 @@ def test_data_from_coords_out_of_brain(
     )
 
 
+@pytest.mark.parametrize(
+    "coords, microns",
+    [
+        pytest.param((-1, 23, 52), False, id="negative voxel"),
+        pytest.param((60, 40, -1), False, id="negative voxel, last axis"),
+        pytest.param((6000, 4000, -50), True, id="negative microns"),
+        pytest.param(
+            (6000, 4000, -150), True, id="negative microns beyond one voxel"
+        ),
+        pytest.param((132, 23, 52), False, id="past the end"),
+    ],
+)
+def test_data_from_coords_outside_stack(atlas, coords, microns):
+    """Coordinates outside the stack raise rather than wrap around.
+
+    Negative voxel indices used to index from the end of the stack, and
+    negative coordinates closer than one voxel to the origin were
+    truncated to voxel 0, so both silently returned data from inside it.
+
+    Parameters
+    ----------
+    atlas : brainglobe_atlasapi.core.Atlas
+        The atlas fixture.
+    coords : tuple
+        Coordinates outside the (132, 80, 114) example atlas stack.
+    microns : bool
+        Whether ``coords`` are in microns.
+    """
+    with pytest.raises(IndexError, match="outside the atlas stack"):
+        atlas.structure_from_coords(coords, microns=microns)
+    with pytest.raises(IndexError, match="outside the atlas stack"):
+        atlas.hemisphere_from_coords(coords, microns=microns)
+
+
 def test_meshfile_from_id(atlas):
     """Test retrieving mesh file paths from structure IDs.
 
@@ -620,6 +654,25 @@ def test_get_structure_mask_downloads_once_and_caches(atlas, monkeypatch):
         # Remove the on-demand chunk we materialised; it re-downloads lazily.
         if chunk_dir.exists():
             shutil.rmtree(chunk_dir)
+
+
+def test_atlas_passes_fn_update_to_additional_references(atlas):
+    """`Atlas` hands `fn_update` to the lazily fetched additional references.
+
+    The template, annotation and hemispheres are fetched from `Atlas` itself,
+    but an additional reference is downloaded later by `AdditionalRefDict`,
+    which is a separate object. It therefore needs the handler passed into it,
+    otherwise that download reports nothing.
+    """
+
+    def handler(completed, total):
+        return None
+
+    manifest_path = atlas.brainglobe_dir / atlas.local_full_name
+    core_atlas = core.Atlas(manifest_path, fn_update=handler)
+
+    assert core_atlas.fn_update is handler
+    assert core_atlas.additional_references.fn_update is handler
 
 
 def test_hemispheres_synthesized_when_asset_absent(atlas, monkeypatch):

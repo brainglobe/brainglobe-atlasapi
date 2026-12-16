@@ -161,7 +161,7 @@ def download_resources(resolution: int):
         )
 
 
-def retrieve_reference_and_annotation(resolution: int):
+def retrieve_reference_and_annotation(resolution: int, t1w_ref_range: list):
     """
     Retrieve the reference and annotation volumes.
 
@@ -169,21 +169,27 @@ def retrieve_reference_and_annotation(resolution: int):
 
     Returns
     -------
-    tuple[numpy.ndarray, numpy.ndarray]
-        A tuple containing the reference volume and the annotation volume.
+    tuple[numpy.ndarray, numpy.ndarray, list[int, int]]
+        A tuple containing the reference volume and the annotation volume, and reference volume min and max values.
     """
     reference_path = DOWNLOAD_DIR_PATH / REFERENCE_FNAMES[resolution]
     annotation_path = DOWNLOAD_DIR_PATH / ANNOTATION_FNAMES[resolution]
 
     reference = np.asarray(load_any(reference_path), dtype=np.float64)
-    reference -= np.min(reference)
-    reference = reference / np.max(reference)
+    if resolution == 150: 
+        t1w_ref_min = np.min(reference)
+        t1w_ref_max = np.max(reference)
+    else:
+        t1w_ref_min = t1w_ref_range[0]
+        t1w_ref_max = t1w_ref_range[1]
+    reference -= t1w_ref_min
+    reference = reference / (t1w_ref_max - t1w_ref_min)
     reference = reference * 65535
     reference = reference.astype(np.uint16)
     annotation = np.asarray(load_any(annotation_path))
     annotation = annotation.astype(np.uint32)
 
-    return reference, annotation
+    return reference, annotation, [t1w_ref_min, t1w_ref_max]
 
 
 def retrieve_structure_information():
@@ -369,7 +375,7 @@ def retrieve_or_construct_meshes(annotated_volume, structures):
     return meshes_dict
 
 
-def retrieve_additional_references(resolution):
+def retrieve_additional_references(resolution, t2w_ref_range):
     """
     Return a dictionary of additional reference images.
 
@@ -381,6 +387,8 @@ def retrieve_additional_references(resolution):
     -------
     dict
         A dictionary mapping reference image names to their image stack data.
+    list
+        A list containing the minimum and maximum values of the T2-weighted reference image.
     """
     t2w_reference_path = DOWNLOAD_DIR_PATH / T2W_REFERENCE_FNAMES[resolution]
 
@@ -403,17 +411,26 @@ def retrieve_additional_references(resolution):
         )
 
     t2w_reference = np.asarray(load_any(t2w_reference_path), dtype=np.float64)
-    t2w_reference -= np.min(t2w_reference)
-    t2w_reference = t2w_reference / np.max(t2w_reference)
+    if resolution == 150: 
+        t2w_ref_min = np.min(t2w_reference)
+        t2w_ref_max = np.max(t2w_reference)
+    else:
+        t2w_ref_min = t2w_ref_range[0]
+        t2w_ref_max = t2w_ref_range[1]
+    t2w_reference -= t2w_ref_min
+    t2w_reference = t2w_reference / t2w_ref_max
     t2w_reference = t2w_reference * 65535
     t2w_reference = t2w_reference.astype(np.uint16)
 
-    return t2w_reference
+    return t2w_reference, [t2w_ref_min, t2w_ref_max]
 
 
 if __name__ == "__main__":
     BG_ROOT_DIR.mkdir(parents=True, exist_ok=True)
 
+    t1w_ref_range = [0,0]
+    t2w_ref_range = [0,0]
+    
     references = []
     annotations = []
     additional_ref_arrays = []
@@ -428,8 +445,8 @@ if __name__ == "__main__":
                 f"Atlas output already exists in {BG_ROOT_DIR}. "
             )
         download_resources(resolution)
-        reference_volume, annotated_volume = retrieve_reference_and_annotation(
-            resolution
+        reference_volume, annotated_volume, t1w_ref_range = retrieve_reference_and_annotation(
+            resolution, t1w_ref_range
         )
         references.append(reference_volume)
         annotations.append(annotated_volume)
@@ -440,7 +457,7 @@ if __name__ == "__main__":
                 annotated_volume, structures
             )
 
-        additional_references = retrieve_additional_references(resolution)
+        additional_references, t2w_ref_range = retrieve_additional_references(resolution, t2w_ref_range)
         additional_ref_arrays.append(additional_references)
 
     additional_refs = [("t2w_reference", additional_ref_arrays)]

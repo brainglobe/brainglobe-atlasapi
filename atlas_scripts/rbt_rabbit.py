@@ -6,7 +6,7 @@ annotation and structure data, processes it to create an atlas,
 and then wraps it up into the BrainGlobe atlas format.
 """
 
-import re
+import json
 from pathlib import Path
 
 import numpy as np
@@ -63,7 +63,7 @@ T2W_REFERENCE_HASHES = {
     330: "53acf4867fa08a15e770259f5b102a1f73efc8e18efe5489d9597de9fef4c415",
 }
 
-LABELS_URL = "https://china.scidb.cn/download?fileId=f8ab5dc5cd6bd65e0d4b9396127a37bf&traceId=3073c18b-cc1b-4c2a-bc13-67a25f824791"
+LABELS_URL = "https://hnu-bie.github.io/data/colormap.json"
 
 REFERENCE_FNAMES = {
     150: "tpl-RBTV1_res-015_T1w.nii.gz",
@@ -80,10 +80,17 @@ ANNOTATION_FNAMES = {
     330: "tpl-RBTV1_res-033_desc-BilateralAtlas_dseg.nii.gz",
 }
 
-LABELS_FNAME = "tpl-RBTV1_desc-BilateralAtlas_labels.txt"
+LABELS_FNAME = "colormap.json"
 
 BG_ROOT_DIR = Path.home() / "brainglobe_workingdir" / ATLAS_NAME
 DOWNLOAD_DIR_PATH = BG_ROOT_DIR / "downloads"
+
+def generate_pseudorandom_rgbs(n_rgbs: int, seed: int = 0):
+    """Generate a list of n_rgbs RGB triplets given a seed."""
+    rng = np.random.default_rng(seed)
+    # n_rgbs RGB values, each channel between 0 and 255 inclusive
+    rgb_values = rng.integers(0, 256, size=(n_rgbs, 3)).tolist()
+    return rgb_values
 
 
 def download_resources(resolution: int):
@@ -129,7 +136,7 @@ def download_resources(resolution: int):
     if should_fetch(labels_path):
         pooch.retrieve(
             url=LABELS_URL,
-            known_hash="b7bf875291ec3723056ed487977da0a9441946fa128c7e5b2746b45a6e130735",
+            known_hash="d7ac68d58e73d6142883ee29c5cee937d2608eda4ec786f71bdddf914e631dc2",
             path=DOWNLOAD_DIR_PATH,
             fname=LABELS_FNAME,
             progressbar=True,
@@ -161,22 +168,6 @@ def retrieve_reference_and_annotation(resolution: int):
     return reference, annotation
 
 
-def retrieve_hemisphere_map():
-    """
-    Retrieve a hemisphere map for the atlas.
-
-    Use a hemisphere map if the atlas is asymmetrical. This map is an array
-    with the same shape as the template, where 1 marks the left hemisphere
-    and 2 marks the right.
-
-    Returns
-    -------
-    None
-        None as the atlas is symmetrical.
-    """
-    return None
-
-
 def retrieve_structure_information():
     """
     Return a list of dictionaries with information about the atlas.
@@ -205,53 +196,65 @@ def retrieve_structure_information():
     """
     labels_path = DOWNLOAD_DIR_PATH / LABELS_FNAME
 
-    # .txt label file format:
-    # Index R G B A VIS MSH Name
-
-    # Use regex parsing for consistency
-    line_re = re.compile(r"\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+).+\s+\"(.+)\"")
-
-    # Use the name and acronym used within the label files,
-    # and then change them back to "root" later
-    structures: list[dict] = [
-        {
-            "id": ROOT_ID,
-            "name": "root",
-            "acronym": "root",
-            "structure_id_path": [ROOT_ID],
-            "rgb_triplet": [255, 255, 255],
+    structures_by_name: dict[str, dict] = {
+            "Cerebrum": {
+                "id": ROOT_ID,
+                "name": "Cerebrum",
+                "acronym": "root",
+                "structure_id_path": [ROOT_ID],
+                "structure_name_path": ["Cerebrum"],
+                "rgb_triplet": [255, 255, 255],
+            }
         }
-    ]
-
+    
     # Open labels file to get structure information
     with open(labels_path, "r") as f:
-        labels_data = f.read().splitlines()
-        for key, label in enumerate(labels_data):
-            if not label.strip() or label.lstrip().startswith("#"):
-                continue
-            m = line_re.match(label)
-
-            # Skip malformed lines
-            if not m:
-                continue
-
-            # Skip background, root and hemisphere specific labels
-            id = int(m.group(1))
-            name = m.group(5)
-            if id == 0:
-                continue
-            rgb_colour = [int(m.group(2)), int(m.group(3)), int(m.group(4))]
-
-            structures.append(
-                {
-                    "id": id,
-                    "name": name,
-                    "acronym": name,
-                    "structure_id_path": [ROOT_ID, id],
-                    "rgb_triplet": rgb_colour,
+        labels_data = json.load(f)
+        
+    for region in labels_data:
+        structures_by_name[region["name"]] = {
+            "id": region["id"],
+            "name": region["name"],
+            "acronym": region["abbreviation"],
+            "structure_name_path": region["hierarchy"],
+            "rgb_triplet": region["color"][:3],
+        }
+        
+        # PC acronym is shared by Parietal Cortex and Posterior Commissure,
+        # so PCx is used for Parietal Cortex instead
+        if region["name"] == "Parietal Cortex":
+            structures_by_name[region["name"]]["acronym"] = "PCx"
+    
+    # Create new regions for parent regions missing from hierarchy
+    new_id = 60
+    for region in structures_by_name.copy().values():
+        for i, parent_name in enumerate(region["structure_name_path"]):
+            parent_name = parent_name.strip()
+            if parent_name not in structures_by_name:
+                structures_by_name[parent_name] = {
+                    "id": new_id,
+                    "name": parent_name,
+                    "acronym": parent_name,
+                    "structure_name_path": region["structure_name_path"][:i+1],
+                    "rgb_triplet": generate_pseudorandom_rgbs(1, seed=new_id)[0],
                 }
-            )
+                new_id += 1
+    
+    # Replace structure_name_path with structure_id_path
+    # Cerebellum, Fiber tracts and Medulla oblongata are repeated in structure_name_path
+    for region in structures_by_name.values():
+        structure_id_path = []
+        duplicate = False
+        for name in region["structure_name_path"]:
+            name = name.strip()
+            if duplicate == False or name not in ("Cerebellum", "Fiber tracts", "Medulla oblongata"): 
+                structure_id_path.append(structures_by_name[name]["id"])
+            if name in ("Cerebellum", "Fiber tracts", "Medulla oblongata"):
+                duplicate = True
+        region["structure_id_path"] = structure_id_path
+        del region["structure_name_path"]
 
+    structures = list(structures_by_name.values())
     structures.sort(key=lambda s: (len(s["structure_id_path"]), s["id"]))
     return structures
 
@@ -281,9 +284,7 @@ def retrieve_or_construct_meshes(annotated_volume, structures):
         num_threads=-1,
     )
 
-    structures_with_mesh = [s for s in structures if s["id"] in meshes_dict]
-
-    return meshes_dict, structures_with_mesh
+    return meshes_dict
 
 
 def retrieve_additional_references(resolution):
@@ -333,7 +334,6 @@ if __name__ == "__main__":
 
     references = []
     annotations = []
-    hemispheres = []
     additional_ref_arrays = []
 
     for resolution in RESOLUTIONS:
@@ -352,12 +352,9 @@ if __name__ == "__main__":
         references.append(reference_volume)
         annotations.append(annotated_volume)
 
-        hemispheres_stack = retrieve_hemisphere_map()
-        hemispheres.append(hemispheres_stack)
-
         structures = retrieve_structure_information()
         if resolution == 150:
-            meshes_dict, structures_with_mesh = retrieve_or_construct_meshes(
+            meshes_dict = retrieve_or_construct_meshes(
                 annotated_volume, structures
             )
 
@@ -377,10 +374,10 @@ if __name__ == "__main__":
         root_id=ROOT_ID,
         reference_stack=references,
         annotation_stack=annotations,
-        structures_list=structures_with_mesh,
+        structures_list=structures,
         meshes_dict=meshes_dict,
         working_dir=BG_ROOT_DIR,
-        hemispheres_stack=hemispheres,
+        hemispheres_stack=None,
         additional_references=additional_refs,
         atlas_packager=ATLAS_PACKAGER,
         scale_meshes=True,

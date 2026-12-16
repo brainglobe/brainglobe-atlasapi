@@ -6,8 +6,8 @@ annotation and structure data, processes it to create an atlas,
 and then wraps it up into the BrainGlobe atlas format.
 """
 
-import re
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -150,7 +150,7 @@ def download_resources(resolution: int):
             fname=LABELS_FNAME,
             progressbar=True,
         )
-    
+
     if should_fetch(ids_path):
         pooch.retrieve(
             url=IDS_URL,
@@ -230,7 +230,10 @@ def retrieve_structure_information():
         labels_data = json.load(f)
 
     for region in labels_data:
-        if "-unspecified" in region["name"] and "Hippocampus" not in region["name"]:
+        if (
+            "-unspecified" in region["name"]
+            and "Hippocampus" not in region["name"]
+        ):
             continue
         structures_by_name[region["name"]] = {
             "id": region["id"],
@@ -264,8 +267,6 @@ def retrieve_structure_information():
                 }
                 new_id += 1
 
-
-
     # Update the IDs using the information from the .txt file
     ids_path = DOWNLOAD_DIR_PATH / IDS_FNAME
     # .txt label file format:
@@ -273,7 +274,7 @@ def retrieve_structure_information():
 
     # Use regex parsing for consistency
     line_re = re.compile(r"\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+).+\s+\"(.+)\"")
-    
+
     # Various name replacements to ensure consistency with the .txt file
     name_replacements = {
         "Columna descendens fomicis": "Columna descendens fornicis",
@@ -304,13 +305,15 @@ def retrieve_structure_information():
             continue
 
         name = name_replacements.get(name, name)
-        
+
         # Replace the json IDs with txt IDs of regions matched by name or acronym
         for region in structures_by_name.values():
-            if region["name"].lower() == name.lower() or region["acronym"].lower() == name.lower():
+            if (
+                region["name"].lower() == name.lower()
+                or region["acronym"].lower() == name.lower()
+            ):
                 region["id"] = id
                 break
-
 
     # Replace structure_name_path with structure_id_path
     # Cerebellum, Fiber tracts and Medulla oblongata are repeated in structure_name_path
@@ -332,7 +335,7 @@ def retrieve_structure_information():
 
     # Fix earlier typo after inconsistencies have been resolved
     structures_by_name["Hypothalmus"]["name"] = "Hypothalamus"
-    
+
     structures = list(structures_by_name.values())
     structures.sort(key=lambda s: (len(s["structure_id_path"]), s["id"]))
     return structures

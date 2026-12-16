@@ -656,6 +656,25 @@ def test_get_structure_mask_downloads_once_and_caches(atlas, monkeypatch):
             shutil.rmtree(chunk_dir)
 
 
+def test_atlas_passes_fn_update_to_additional_references(atlas):
+    """`Atlas` hands `fn_update` to the lazily fetched additional references.
+
+    The template, annotation and hemispheres are fetched from `Atlas` itself,
+    but an additional reference is downloaded later by `AdditionalRefDict`,
+    which is a separate object. It therefore needs the handler passed into it,
+    otherwise that download reports nothing.
+    """
+
+    def handler(completed, total):
+        return None
+
+    manifest_path = atlas.brainglobe_dir / atlas.local_full_name
+    core_atlas = core.Atlas(manifest_path, fn_update=handler)
+
+    assert core_atlas.fn_update is handler
+    assert core_atlas.additional_references.fn_update is handler
+
+
 def test_hemispheres_synthesized_when_asset_absent(atlas, monkeypatch):
     """An asymmetric atlas synthesizes when the bucket holds no asset.
 

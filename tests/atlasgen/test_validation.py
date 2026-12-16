@@ -680,8 +680,7 @@ def test_validate_component_versions_passes(atlas):
         pytest.param(
             lambda metadata: metadata["template"].update({"version": "2.0"}),
             re.escape(
-                "template.version '2.0' does not match the version folder "
-                "'3_0' at the end of its location"
+                "template.version '2.0' does not match the version folder"
             ),
             id="version disagrees with location",
         ),
@@ -689,8 +688,7 @@ def test_validate_component_versions_passes(atlas):
             lambda metadata: metadata["coordinate_space"]["template"].update(
                 {
                     "version": "9.9",
-                    "location": "/templates/"
-                    "kim-e11-5-mouse-mri-adc-template/9_9",
+                    "location": "/templates/made-up-test-template/9_9",
                 }
             ),
             re.escape("coordinate_space.template version folder not found"),

@@ -85,6 +85,7 @@ LABELS_FNAME = "colormap.json"
 BG_ROOT_DIR = Path.home() / "brainglobe_workingdir" / ATLAS_NAME
 DOWNLOAD_DIR_PATH = BG_ROOT_DIR / "downloads"
 
+
 def generate_pseudorandom_rgbs(n_rgbs: int, seed: int = 0):
     """Generate a list of n_rgbs RGB triplets given a seed."""
     rng = np.random.default_rng(seed)
@@ -197,20 +198,20 @@ def retrieve_structure_information():
     labels_path = DOWNLOAD_DIR_PATH / LABELS_FNAME
 
     structures_by_name: dict[str, dict] = {
-            "Cerebrum": {
-                "id": ROOT_ID,
-                "name": "Cerebrum",
-                "acronym": "root",
-                "structure_id_path": [ROOT_ID],
-                "structure_name_path": ["Cerebrum"],
-                "rgb_triplet": [255, 255, 255],
-            }
+        "Cerebrum": {
+            "id": ROOT_ID,
+            "name": "Cerebrum",
+            "acronym": "root",
+            "structure_id_path": [ROOT_ID],
+            "structure_name_path": ["Cerebrum"],
+            "rgb_triplet": [255, 255, 255],
         }
-    
+    }
+
     # Open labels file to get structure information
     with open(labels_path, "r") as f:
         labels_data = json.load(f)
-        
+
     for region in labels_data:
         structures_by_name[region["name"]] = {
             "id": region["id"],
@@ -219,12 +220,12 @@ def retrieve_structure_information():
             "structure_name_path": region["hierarchy"],
             "rgb_triplet": region["color"][:3],
         }
-        
+
         # PC acronym is shared by Parietal Cortex and Posterior Commissure,
         # so PCx is used for Parietal Cortex instead
         if region["name"] == "Parietal Cortex":
             structures_by_name[region["name"]]["acronym"] = "PCx"
-    
+
     # Create new regions for parent regions missing from hierarchy
     new_id = 60
     for region in structures_by_name.copy().values():
@@ -235,11 +236,15 @@ def retrieve_structure_information():
                     "id": new_id,
                     "name": parent_name,
                     "acronym": parent_name,
-                    "structure_name_path": region["structure_name_path"][:i+1],
-                    "rgb_triplet": generate_pseudorandom_rgbs(1, seed=new_id)[0],
+                    "structure_name_path": region["structure_name_path"][
+                        : i + 1
+                    ],
+                    "rgb_triplet": generate_pseudorandom_rgbs(1, seed=new_id)[
+                        0
+                    ],
                 }
                 new_id += 1
-    
+
     # Replace structure_name_path with structure_id_path
     # Cerebellum, Fiber tracts and Medulla oblongata are repeated in structure_name_path
     for region in structures_by_name.values():
@@ -247,7 +252,11 @@ def retrieve_structure_information():
         duplicate = False
         for name in region["structure_name_path"]:
             name = name.strip()
-            if duplicate == False or name not in ("Cerebellum", "Fiber tracts", "Medulla oblongata"): 
+            if duplicate == False or name not in (
+                "Cerebellum",
+                "Fiber tracts",
+                "Medulla oblongata",
+            ):
                 structure_id_path.append(structures_by_name[name]["id"])
             if name in ("Cerebellum", "Fiber tracts", "Medulla oblongata"):
                 duplicate = True

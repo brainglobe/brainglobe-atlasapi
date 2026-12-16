@@ -176,7 +176,7 @@ def retrieve_reference_and_annotation(resolution: int, t1w_ref_range: list):
     annotation_path = DOWNLOAD_DIR_PATH / ANNOTATION_FNAMES[resolution]
 
     reference = np.asarray(load_any(reference_path), dtype=np.float64)
-    if resolution == 150: 
+    if resolution == 150:
         t1w_ref_min = np.min(reference)
         t1w_ref_max = np.max(reference)
     else:
@@ -411,7 +411,7 @@ def retrieve_additional_references(resolution, t2w_ref_range):
         )
 
     t2w_reference = np.asarray(load_any(t2w_reference_path), dtype=np.float64)
-    if resolution == 150: 
+    if resolution == 150:
         t2w_ref_min = np.min(t2w_reference)
         t2w_ref_max = np.max(t2w_reference)
     else:
@@ -428,9 +428,9 @@ def retrieve_additional_references(resolution, t2w_ref_range):
 if __name__ == "__main__":
     BG_ROOT_DIR.mkdir(parents=True, exist_ok=True)
 
-    t1w_ref_range = [0,0]
-    t2w_ref_range = [0,0]
-    
+    t1w_ref_range = [0, 0]
+    t2w_ref_range = [0, 0]
+
     references = []
     annotations = []
     additional_ref_arrays = []
@@ -445,8 +445,8 @@ if __name__ == "__main__":
                 f"Atlas output already exists in {BG_ROOT_DIR}. "
             )
         download_resources(resolution)
-        reference_volume, annotated_volume, t1w_ref_range = retrieve_reference_and_annotation(
-            resolution, t1w_ref_range
+        reference_volume, annotated_volume, t1w_ref_range = (
+            retrieve_reference_and_annotation(resolution, t1w_ref_range)
         )
         references.append(reference_volume)
         annotations.append(annotated_volume)
@@ -457,7 +457,9 @@ if __name__ == "__main__":
                 annotated_volume, structures
             )
 
-        additional_references, t2w_ref_range = retrieve_additional_references(resolution, t2w_ref_range)
+        additional_references, t2w_ref_range = retrieve_additional_references(
+            resolution, t2w_ref_range
+        )
         additional_ref_arrays.append(additional_references)
 
     additional_refs = [("t2w_reference", additional_ref_arrays)]

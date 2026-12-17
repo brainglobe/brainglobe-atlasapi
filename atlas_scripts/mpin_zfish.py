@@ -494,9 +494,7 @@ if __name__ == "__main__":
         structures
     )
     hemispheres_stack = retrieve_hemisphere_map(annotated_volume)
-    meshes_dict = retrieve_or_construct_meshes(
-        annotated_volume, structures
-    )
+    meshes_dict = retrieve_or_construct_meshes(annotated_volume, structures)
     additional_references = retrieve_additional_references()
 
     output_filename = wrapup_atlas_from_data(

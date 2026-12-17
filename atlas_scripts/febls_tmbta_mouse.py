@@ -258,9 +258,7 @@ def retrieve_or_construct_meshes(annotated_volume, structures):
         num_threads=-1,
     )
 
-    structures_with_mesh = [s for s in structures if s["id"] in meshes_dict]
-
-    return meshes_dict, structures_with_mesh
+    return meshes_dict
 
 
 def retrieve_additional_references():
@@ -324,7 +322,7 @@ if __name__ == "__main__":
     additional_references = retrieve_additional_references()
     hemispheres_stack = retrieve_hemisphere_map()
     structures = retrieve_structure_information()
-    meshes_dict, structures_with_mesh = retrieve_or_construct_meshes(
+    meshes_dict = retrieve_or_construct_meshes(
         annotated_volume, structures
     )
 
@@ -339,7 +337,7 @@ if __name__ == "__main__":
         root_id=ROOT_ID,
         reference_stack=reference_volume,
         annotation_stack=annotated_volume,
-        structures_list=structures_with_mesh,
+        structures_list=structures,
         meshes_dict=meshes_dict,
         working_dir=BG_ROOT_DIR,
         hemispheres_stack=hemispheres_stack,

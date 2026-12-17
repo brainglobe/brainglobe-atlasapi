@@ -39,8 +39,7 @@ ATLAS_PACKAGER = "Viktor Plattner, v.plattner@ucl.ac.uk"
 
 # Versioned GIN release containing the atlas source files.
 GIN_RELEASE_URL = (
-    "https://gin.g-node.org/BrainGlobe/swc_rat_atlas_materials/"
-    "raw/atlas-v1.0"
+    "https://gin.g-node.org/BrainGlobe/swc_rat_atlas_materials/raw/atlas-v1.0"
 )
 
 # File names in the versioned GIN release.
@@ -57,9 +56,7 @@ ANNOTATION_URL = (
     f"{GIN_RELEASE_URL}/packaging/swc_female_rat/"
     f"{RESOLUTION[1]}um/{ANNOTATION_FILENAME}"
 )
-STRUCTURES_ILF_URL = (
-    f"{GIN_RELEASE_URL}/packaging/{STRUCTURES_ILF_FILENAME}"
-)
+STRUCTURES_ILF_URL = f"{GIN_RELEASE_URL}/packaging/{STRUCTURES_ILF_FILENAME}"
 
 # SHA-256 hashes for the files in the atlas-v1.0 GIN release.
 TEMPLATE_HASH = (
@@ -106,9 +103,7 @@ def _parse_structures_xml(node: dict, path=None, structures=None):
     path = path or []
 
     # Colour in the ILF is stored as a hex string like "#RRGGBB"
-    rgb_triplet = tuple(
-        int(node["@color"][i : i + 2], 16) for i in (1, 3, 5)
-    )
+    rgb_triplet = tuple(int(node["@color"][i : i + 2], 16) for i in (1, 3, 5))
     sid = int(node["@id"])
 
     struct = {
@@ -166,9 +161,7 @@ def create_meshes(work_dir, annotated_volume, structures):
     )
 
     # Filter structures to only those with meshes
-    structures_with_mesh = [
-        s for s in structures if s["id"] in meshes_dict
-    ]
+    structures_with_mesh = [s for s in structures if s["id"] in meshes_dict]
 
     return meshes_dict, structures_with_mesh
 
@@ -180,12 +173,12 @@ def create_meshes(work_dir, annotated_volume, structures):
 
 def create_atlas(working_dir: Path):
     """Package the swc_female_rat atlas in BrainGlobe V3 format."""
-    assert (
-        len(ORIENTATION) == 3
-    ), f"Orientation is not 3 characters, got {ORIENTATION}"
-    assert (
-        len(RESOLUTION) == 3
-    ), f"Resolution is not length 3, got {RESOLUTION}"
+    assert len(ORIENTATION) == 3, (
+        f"Orientation is not 3 characters, got {ORIENTATION}"
+    )
+    assert len(RESOLUTION) == 3, (
+        f"Resolution is not length 3, got {RESOLUTION}"
+    )
 
     working_dir.mkdir(exist_ok=True, parents=True)
 

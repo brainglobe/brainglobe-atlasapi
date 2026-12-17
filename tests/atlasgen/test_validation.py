@@ -701,9 +701,7 @@ def test_validate_unique_structure_ids_pass():
     ]
 
     assert validate_unique_structure_ids(atlas) is True
-    assert validate_unique_structure_ids in (
-        get_all_validation_functions()
-    )
+    assert validate_unique_structure_ids in (get_all_validation_functions())
 
 
 def test_validate_unique_structure_ids_fail():

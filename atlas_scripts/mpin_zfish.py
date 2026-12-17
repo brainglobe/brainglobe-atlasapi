@@ -45,8 +45,8 @@ REFERENCE_FNAME = "standard_brain_fixed_SYP_T_GAD1b.nrrd"
 
 # Additional references:
 #  Pan-neuronal GCaMP expression
-HUC_GCAMP_REFERENCE_URL = "https://api.mapzebrain.org/media/Lines/HuCH2BGCaMP2tg/average_data/T_AVG_HuCH2BGCaMP2-tg_ch0.zip"
-HUC_GCAMP_REFERENCE_FNAME = "T_AVG_HuCH2BGCaMP2-tg_ch0.tif"
+HUC_GCAMP_REFERENCE_URL = "https://api.mapzebrain.org/media/Lines/elavl3GCaMP5G/average_data/T_AVG_a4598Tg.zip"
+HUC_GCAMP_REFERENCE_FNAME = "T_AVG_a4598Tg.tif"
 #  In-situ
 GAD1B_REFERENCE_URL = "https://api.mapzebrain.org/media/Lines/gad1b-hcr/average_data/T_AVG_nns25Tg.zip"
 GAD1B_REFERENCE_FNAME = "T_AVG_nns25Tg.tif"
@@ -449,7 +449,7 @@ def retrieve_additional_references():
     if should_fetch(huc_gcamp_path):
         pooch.retrieve(
             url=HUC_GCAMP_REFERENCE_URL,
-            known_hash="7334224ca183017ec369564b0777e273a6b46d90f478f4556d529bb44f9c19cf",
+            known_hash="5962ad502ffaec9ec73250e5192ccebe577589a7049c8a12659bc252b7f58af5",
             path=DOWNLOAD_DIR_PATH,
             progressbar=True,
             processor=pooch.Unzip(extract_dir=""),

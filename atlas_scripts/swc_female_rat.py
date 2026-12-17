@@ -1,7 +1,7 @@
 """Package the swc_female_rat rat brain atlas (25 µm) in BrainGlobe V3 format.
 
 This version:
-- Downloads template, annotation, and structures files from the versioned GIN release
+- Downloads source files from the versioned GIN release
 - Uses annotation labels with Waxholm IDs
 - Packages the atlas using BrainGlobe Atlas API V3
 """

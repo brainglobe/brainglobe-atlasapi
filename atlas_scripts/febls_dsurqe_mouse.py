@@ -23,7 +23,7 @@ from brainglobe_atlasapi.utils import atlas_name_from_repr
 ### Metadata ###
 __version__ = 0
 ATLAS_NAME = "febls_dsurqe_mouse"
-CITATION = "https://doi.org/10.1038/nature05453"
+CITATION = "https://world-wide.org/fens-24/novel-vivo-template-female-c40lw2ab"
 SPECIES = "Mus musculus"
 ATLAS_LINK = r"https://www.nitrc.org/frs/download.php/20440/FeBls_v1.3.zip//?i_agree=1&download_now=1"
 ORIENTATION = "lpi"

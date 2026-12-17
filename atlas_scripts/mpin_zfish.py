@@ -55,8 +55,7 @@ ANNOTATION_DNAME = "mapZebrain__regions__v2.0.1"
 
 FNAME_TO_REGION = {
     # Leaf structures
-    "ventral_telencephalon_(subpallium).tif": 
-        "subpallium (ventral telencephalon)",
+    "ventral_telencephalon_(subpallium).tif": "subpallium (ventral telencephalon)",
     "pituitary.tif": "pituitary (hypophysis)",
     "epiphysis.tif": "pineal complex (epiphysis)",
     "dorsal_telencephalon_(pallium).tif": "pallium (dorsal telencephalon)",
@@ -64,27 +63,20 @@ FNAME_TO_REGION = {
     "stratum_album_centrale.tif": "stratum album centrale (SAC)",
     "stratum_griseum_centrale.tif": "stratum griseum centrale (SGC)",
     "stratum_opticum.tif": "stratum opticum (SO)",
-    "stratum_fibrosum_et_griseum_superficiale.tif": 
-        "stratum fibrosum et griseum superficiale (SFGS)",
+    "stratum_fibrosum_et_griseum_superficiale.tif": "stratum fibrosum et griseum superficiale (SFGS)",
     "stratum_marginale.tif": "stratum marginale (SM)",
     "glutamatergic_domain.tif": "glutamatergic domain of the nucleus isthmi",
-    "posterior_cholinergic_domain.tif": 
-        "posterior cholinergic domain of the nucleus isthmi",
+    "posterior_cholinergic_domain.tif": "posterior cholinergic domain of the nucleus isthmi",
     "gabaergic_domain.tif": "gabaergic domain of the nucleus isthmi",
-    "anterior_cholinergic_domain.tif": 
-        "anterior cholinergic domain of the nucleus isthmi",
+    "anterior_cholinergic_domain.tif": "anterior cholinergic domain of the nucleus isthmi",
     "sfgs__sgc.tif": "boundary zone between SFGS and SGC",
-    "nucleus_of_the_medial_longitudinal_fascicle_(pretectum,_basal_part).tif": 
-        "nucleus of the medial longitudinal fascicle",
-    "posterior_tuberculum_(basal_part_of_prethalamus_and_thalamus).tif": 
-        "posterior tuberculum, posterior part \
+    "nucleus_of_the_medial_longitudinal_fascicle_(pretectum,_basal_part).tif": "nucleus of the medial longitudinal fascicle",
+    "posterior_tuberculum_(basal_part_of_prethalamus_and_thalamus).tif": "posterior tuberculum, posterior part \
         (basal prosomere 2, dorsal posterior tuberculum)",
     # Stem structures
-    "thalamus_(dorsal_thalamus).tif": 
-        "thalamus (alar prosomere 2, dorsal thalamus)",
+    "thalamus_(dorsal_thalamus).tif": "thalamus (alar prosomere 2, dorsal thalamus)",
     "pretectum.tif": "pretectum (alar prosomere 1)",
-    "prethalamus_(ventral_thalamus).tif": 
-        "prethalamus (alar prosomere 3, ventral thalamus)",
+    "prethalamus_(ventral_thalamus).tif": "prethalamus (alar prosomere 3, ventral thalamus)",
 }
 # Note: "retinal arborization field 10" does not exist in structures file.
 
@@ -197,7 +189,7 @@ def retrieve_reference_and_annotation(structures):
 
     annotation = np.zeros_like(reference)
 
-    # Locate leaf nodes of structure tree, as only 
+    # Locate leaf nodes of structure tree, as only
     # leaf structures need annotations
     parent_ids = {
         ancestor_id
@@ -345,7 +337,7 @@ def retrieve_structure_information():
         }
     }
 
-    # Create a new dictionary to remove unwanted information from 
+    # Create a new dictionary to remove unwanted information from
     # original dictionary
     for region_id, region in regions_by_id.items():
         if region["version"]["number"] != "2.0":

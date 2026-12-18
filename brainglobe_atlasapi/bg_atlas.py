@@ -447,18 +447,18 @@ class BrainGlobeAtlas(
         remote_path = f"{self._remote}/{key_name}"
 
         local_path.parent.mkdir(parents=True, exist_ok=True)
-        print(
-            f"Downloading {self.atlas_name} atlas "
-            f"v{folder_version_to_dotted(remote_version_str)} manifest:"
-        )
-        self.fs.get(
-            remote_path,
-            local_path,
-            callback=AtlasCallback(self.fn_update),
-        )
-        self.metadata = read_json(local_path)
-
         try:
+            print(
+                f"Downloading {self.atlas_name} atlas "
+                f"v{folder_version_to_dotted(remote_version_str)} manifest:"
+            )
+            self.fs.get(
+                remote_path,
+                local_path,
+                callback=AtlasCallback(self.fn_update),
+            )
+            self.metadata = read_json(local_path)
+
             annotation_set = get_annotation_set(self.metadata)
 
             # Download terminology file
@@ -619,9 +619,11 @@ class BrainGlobeAtlas(
             # Reset local_full_name to ensure it is updated with new location
             self._local_full_name = None
 
-        except Exception:
+        except BaseException:
             # Remove the manifest so the next run detects the incomplete
             # download and retries rather than finding partial files.
+            # BaseException, so that interrupting the download with
+            # Ctrl+C (KeyboardInterrupt) cleans up as well.
             local_path.unlink(missing_ok=True)
             raise
 

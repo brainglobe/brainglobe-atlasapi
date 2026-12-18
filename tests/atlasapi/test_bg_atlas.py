@@ -1,5 +1,6 @@
 """Test the BrainGlobeAtlas class."""
 
+import pathlib
 import shutil
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -747,3 +748,88 @@ def test_requested_version_matches_non_default_root_exactly(
     if expected is None:
         with pytest.raises(FileNotFoundError, match="not found in remote"):
             atlas._resolve_remote_version()
+
+
+def _atlas_to_download(tmp_path, fs_get):
+    """Create a bare BrainGlobeAtlas whose remote ``fs.get`` is ``fs_get``."""
+    atlas = object.__new__(BrainGlobeAtlas)
+    atlas.atlas_name = "example_mouse_100um"
+    atlas.brainglobe_dir = tmp_path
+    atlas._remote = "https://example.org/atlases"
+    atlas._requested_version = None
+    atlas._local_full_name = None
+    atlas.fn_update = None
+    atlas.fs = MagicMock()
+    atlas.fs.get.side_effect = fs_get
+    return atlas
+
+
+def _fs_get_failing_on_call(n_call, error):
+    """Return a fake ``fs.get`` that writes files, but raises on call n."""
+    calls = []
+
+    def fs_get(remote, local, *args, **kwargs):
+        calls.append(local)
+        local = pathlib.Path(local)
+        local.parent.mkdir(parents=True, exist_ok=True)
+        local.write_text("{}")
+        if len(calls) == n_call:
+            raise error
+
+    return fs_get
+
+
+@pytest.mark.parametrize(
+    "n_call, error",
+    [
+        (1, KeyboardInterrupt()),  # interrupted while fetching the manifest
+        (2, KeyboardInterrupt()),  # interrupted while fetching other files
+        (2, ConnectionError("network dropped")),
+    ],
+    ids=["interrupt-manifest", "interrupt-files", "connection-error"],
+)
+def test_download_removes_manifest_when_interrupted_or_failed(
+    tmp_path, n_call, error
+):
+    """A failed or interrupted download must not leave a manifest behind.
+
+    The manifest is what marks an atlas as installed, so keeping it after an
+    incomplete download leaves a broken atlas that is never downloaded again.
+    This includes Ctrl+C, which raises KeyboardInterrupt.
+
+    Parameters
+    ----------
+    tmp_path : pathlib.Path
+        Empty temporary directory used as the brainglobe_dir.
+    n_call : int
+        The call of ``fs.get`` that fails.
+    error : BaseException
+        What that call raises.
+    """
+    atlas = _atlas_to_download(
+        tmp_path, _fs_get_failing_on_call(n_call, error)
+    )
+    manifest = (
+        tmp_path
+        / bg_atlas.V3_ATLAS_ROOTDIR
+        / "example_mouse_100um/1_0/manifest.json"
+    )
+    terminology = {"location": "/terminology/1_0", "name": "terms"}
+
+    with (
+        patch.object(BrainGlobeAtlas, "_is_reachable", return_value=True),
+        patch.object(
+            BrainGlobeAtlas, "_resolve_remote_version", return_value="1_0"
+        ),
+        patch.object(bg_atlas, "read_json", return_value={}),
+        patch.object(
+            bg_atlas,
+            "get_annotation_set",
+            return_value={"terminology": terminology},
+        ),
+        pytest.raises(type(error)),
+    ):
+        atlas.download()
+
+    assert atlas.fs.get.call_count == n_call
+    assert not manifest.exists()

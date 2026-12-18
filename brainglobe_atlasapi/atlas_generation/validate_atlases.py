@@ -527,6 +527,45 @@ def validate_unique_acronyms(atlas: BrainGlobeAtlas) -> bool:
     return True
 
 
+def validate_unique_structure_ids(atlas: BrainGlobeAtlas) -> bool:
+    """Validate that all structure IDs in the atlas are unique.
+
+    Duplicate structure IDs collide in `atlas.structures` and annotation
+    masks because `id` serves as the primary key for structures.
+
+    Parameters
+    ----------
+    atlas : BrainGlobeAtlas
+        The BrainGlobeAtlas object to validate.
+
+    Returns
+    -------
+    bool
+        True if all structure IDs are unique.
+
+    Raises
+    ------
+    AssertionError
+        If any duplicate structure IDs are found in
+        `atlas.structures_list`.
+    """
+    seen = set()
+    duplicates = []
+
+    for structure in atlas.structures_list:
+        structure_id = structure["id"]
+        if structure_id in seen:
+            duplicates.append((structure_id, structure["name"]))
+        else:
+            seen.add(structure_id)
+
+    assert len(duplicates) == 0, (
+        "Duplicate structure IDs found in atlas structures: "
+        f"{sorted(duplicates)}"
+    )
+    return True
+
+
 def validate_atlas_name(atlas: BrainGlobeAtlas) -> bool:
     """Validate the naming convention of the atlas.
 
@@ -812,6 +851,7 @@ def get_all_validation_functions():
         validate_template_image_pixels,
         validate_annotation_symmetry,
         validate_unique_acronyms,
+        validate_unique_structure_ids,
         validate_atlas_name,
         validate_atlas_name_listed,
         validate_nested_metadata_structure,

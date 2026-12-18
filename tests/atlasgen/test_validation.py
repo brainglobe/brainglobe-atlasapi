@@ -25,6 +25,7 @@ from brainglobe_atlasapi.atlas_generation.validate_atlases import (
     validate_nested_metadata_structure,
     validate_template_image_pixels,
     validate_unique_acronyms,
+    validate_unique_structure_ids,
 )
 from brainglobe_atlasapi.config import get_brainglobe_dir
 from brainglobe_atlasapi.core import AdditionalRefDict
@@ -688,3 +689,33 @@ def test_validate_unique_acronyms_fail(mocker, atlas):
     error_message = str(exc_info.value)
     assert "brain" in error_message
     assert "Brain Duplicate" in error_message
+
+
+def test_validate_unique_structure_ids_pass():
+    """Verify unique structure IDs pass validation and register."""
+    atlas = object.__new__(BrainGlobeAtlas)
+    atlas.structures_list = [
+        {"id": 999, "acronym": "root", "name": "root"},
+        {"id": 10, "acronym": "A", "name": "Region A"},
+        {"id": 20, "acronym": "B", "name": "Region B"},
+    ]
+
+    assert validate_unique_structure_ids(atlas) is True
+    assert validate_unique_structure_ids in (get_all_validation_functions())
+
+
+def test_validate_unique_structure_ids_fail():
+    """Check that duplicate structure IDs fail validation."""
+    atlas = object.__new__(BrainGlobeAtlas)
+    atlas.structures_list = [
+        {"id": 999, "acronym": "root", "name": "root"},
+        {"id": 10, "acronym": "A", "name": "Region A"},
+        {"id": 10, "acronym": "A2", "name": "Region A Duplicate"},
+    ]
+
+    with pytest.raises(AssertionError) as exc_info:
+        validate_unique_structure_ids(atlas)
+
+    error_message = str(exc_info.value)
+    assert "10" in error_message
+    assert "Region A Duplicate" in error_message

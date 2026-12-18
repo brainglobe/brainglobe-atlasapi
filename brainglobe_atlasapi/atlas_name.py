@@ -247,4 +247,5 @@ AtlasName: TypeAlias = Literal[
     "whs_sd_rat_39um",
     "whs_sd_swc_female_rat_39um",
     "hoops_tawny_dragon_20um",
+    "williams_sheep_500um",
 ]

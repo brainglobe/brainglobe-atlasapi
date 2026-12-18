@@ -15,6 +15,7 @@ from brainglobe_atlasapi.atlas_generation.validate_atlases import (
     catch_missing_structures,
     get_all_validation_functions,
     validate_additional_references,
+    validate_annotation_regions_in_hierarchy,
     validate_annotation_symmetry,
     validate_atlas_files,
     validate_atlas_name,
@@ -28,6 +29,7 @@ from brainglobe_atlasapi.atlas_generation.validate_atlases import (
 )
 from brainglobe_atlasapi.config import get_brainglobe_dir
 from brainglobe_atlasapi.core import AdditionalRefDict
+from brainglobe_atlasapi.structure_class import StructuresDict
 
 
 @pytest.fixture
@@ -688,3 +690,98 @@ def test_validate_unique_acronyms_fail(mocker, atlas):
     error_message = str(exc_info.value)
     assert "brain" in error_message
     assert "Brain Duplicate" in error_message
+
+
+def _make_atlas_for_hierarchy_check(
+    mocker,
+    annotation: np.ndarray,
+    structures_list: list[dict],
+) -> BrainGlobeAtlas:
+    """Create a lightweight BrainGlobeAtlas for hierarchy check tests."""
+    atlas = object.__new__(BrainGlobeAtlas)
+    mocker.patch.object(
+        BrainGlobeAtlas,
+        "annotation",
+        new_callable=mocker.PropertyMock,
+        return_value=annotation,
+    )
+    atlas.structures = StructuresDict(structures_list)
+    return atlas
+
+
+@pytest.mark.parametrize(
+    "annotation",
+    [
+        pytest.param(
+            np.array([0, 999, 101, 5, 1], dtype=np.uint32),
+            id="all hierarchy ids with background",
+        ),
+        pytest.param(
+            np.array([0, 1], dtype=np.uint32),
+            id="subset of hierarchy ids",
+        ),
+        pytest.param(
+            np.zeros((3, 3, 3), dtype=np.uint32),
+            id="background only",
+        ),
+        pytest.param(
+            np.array([], dtype=np.uint32),
+            id="empty annotation",
+        ),
+    ],
+)
+def test_validate_annotation_regions_in_hierarchy_pass(
+    mocker, structures, annotation
+):
+    """Verify valid annotations pass hierarchy validation."""
+    atlas = _make_atlas_for_hierarchy_check(mocker, annotation, structures)
+    assert validate_annotation_regions_in_hierarchy(atlas) is True
+
+
+def test_validate_annotation_regions_in_hierarchy_registered():
+    """Verify the hierarchy validation check is registered."""
+    assert (
+        validate_annotation_regions_in_hierarchy
+        in get_all_validation_functions()
+    )
+
+
+def test_validate_annotation_regions_in_hierarchy_missing_ids(
+    mocker, structures
+):
+    """Verify missing annotation IDs fail hierarchy validation."""
+    annotation = np.array([0, 1, 42, 7, 42], dtype=np.uint32)
+    atlas = _make_atlas_for_hierarchy_check(mocker, annotation, structures)
+
+    with pytest.raises(AssertionError) as exc_info:
+        validate_annotation_regions_in_hierarchy(atlas)
+
+    error_message = str(exc_info.value)
+    assert "[7, 42]" in error_message
+    assert "not in the atlas hierarchy" in error_message
+
+
+def test_validate_annotation_regions_in_hierarchy_disconnected_structure(
+    mocker,
+    structures,
+):
+    """Verify IDs for structures outside the hierarchy tree fail."""
+    structures_with_orphan = copy.deepcopy(structures)
+    structures_with_orphan.append(
+        {
+            "id": 777,
+            "acronym": "orph",
+            "name": "orphan",
+            "rgb_triplet": [0, 0, 0],
+            "structure_id_path": [888, 777],
+        }
+    )
+    annotation = np.array([0, 1, 777], dtype=np.uint32)
+
+    with pytest.warns(UserWarning, match="left out of the hierarchy"):
+        atlas = _make_atlas_for_hierarchy_check(
+            mocker, annotation, structures_with_orphan
+        )
+
+    with pytest.raises(AssertionError, match=r"\[777\]"):
+        validate_annotation_regions_in_hierarchy(atlas)

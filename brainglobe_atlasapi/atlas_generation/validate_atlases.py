@@ -488,6 +488,45 @@ def validate_annotation_symmetry(atlas: BrainGlobeAtlas) -> bool:
     return True
 
 
+def validate_annotation_regions_in_hierarchy(
+    atlas: BrainGlobeAtlas,
+) -> bool:
+    """Validate that all region IDs in the annotation are in the hierarchy.
+
+    Checks that every non-zero label present in `atlas.annotation` exists
+    as a node in `atlas.hierarchy`. The background label `0` is ignored.
+
+    Parameters
+    ----------
+    atlas : BrainGlobeAtlas
+        The BrainGlobeAtlas object to validate.
+
+    Returns
+    -------
+    bool
+        True if every non-zero annotation region ID is in the hierarchy.
+
+    Raises
+    ------
+    AssertionError
+        If one or more non-zero region IDs in `atlas.annotation` are not
+        present in `atlas.hierarchy`.
+    """
+    hierarchy = atlas.hierarchy
+    annotation_ids = np.unique(atlas.annotation)
+    missing_ids = sorted(
+        int(region_id)
+        for region_id in annotation_ids
+        if region_id != 0 and int(region_id) not in hierarchy
+    )
+
+    assert len(missing_ids) == 0, (
+        f"Annotation contains region IDs {missing_ids} "
+        "that are not in the atlas hierarchy."
+    )
+    return True
+
+
 def validate_unique_acronyms(atlas: BrainGlobeAtlas) -> bool:
     """Validate that all structure acronyms in the atlas are unique.
 
@@ -811,6 +850,7 @@ def get_all_validation_functions():
         catch_missing_structures,
         validate_template_image_pixels,
         validate_annotation_symmetry,
+        validate_annotation_regions_in_hierarchy,
         validate_unique_acronyms,
         validate_atlas_name,
         validate_atlas_name_listed,

@@ -514,11 +514,11 @@ def validate_annotation_regions_in_hierarchy(
     """
     hierarchy = atlas.hierarchy
     annotation_ids = np.unique(atlas.annotation)
-    missing_ids = sorted(
+    missing_ids = [
         int(region_id)
         for region_id in annotation_ids
         if region_id != 0 and int(region_id) not in hierarchy
-    )
+    ]
 
     assert len(missing_ids) == 0, (
         f"Annotation contains region IDs {missing_ids} "

@@ -18,9 +18,7 @@ from brainglobe_atlasapi import descriptors
 from brainglobe_atlasapi.atlas_generation.atlas_packaging_data import (
     AtlasPackagingData,
 )
-
-# File name of the state, written next to the atlas manifest.
-STATE_FILE_NAME = "neuroglancer_state.json"
+from brainglobe_atlasapi.utils import get_latest_version
 
 # Assumed cross-section panel size in pixels, used to fit the atlas in the
 # 2D views.
@@ -254,9 +252,8 @@ def _build_state(
 def write_neuroglancer_state(
     manifest: dict,
     packaging_data: AtlasPackagingData,
-    output_path: Path,
 ) -> Path:
-    """Write the Neuroglancer state of a packaged atlas.
+    """Write versioned and latest states to the sibling ng_state_files folder.
 
     Intensity ranges are read from locally packaged template and reference
     images. For reused components, only metadata may be available locally.
@@ -267,13 +264,11 @@ def write_neuroglancer_state(
         The atlas manifest, as written to the atlas directory.
     packaging_data : AtlasPackagingData
         The atlas packaging data, including component paths and structures.
-    output_path : Path
-        Where to write the state.
 
     Returns
     -------
     Path
-        The path the state was written to.
+        The path of the versioned state file.
     """
     working_dir = packaging_data.working_dir
     template_info = packaging_data.template_info
@@ -317,6 +312,20 @@ def write_neuroglancer_state(
     state = _build_state(
         manifest, structures_list, template_range, reference_ranges, mesh_ids
     )
-    output_path = Path(output_path)
-    output_path.write_text(json.dumps(state, indent=2) + "\n")
-    return output_path
+    output_dir = working_dir.parent / "ng_state_files"
+    output_dir.mkdir(exist_ok=True)
+    atlas_name = manifest["name"]
+    version = manifest["version"]
+    versioned_path = output_dir / f"{atlas_name}_v{version}.json"
+    state_json = json.dumps(state, indent=2) + "\n"
+    versioned_path.write_text(state_json)
+    prefix = f"{atlas_name}_v"
+    versions = [
+        path.stem.removeprefix(prefix).replace(".", "_")
+        for path in output_dir.glob(f"{prefix}*.json")
+        if path.stem.removeprefix(prefix).replace(".", "").isdigit()
+    ]
+    latest_version = get_latest_version(versions).replace("_", ".")
+    latest_state = output_dir / f"{prefix}{latest_version}.json"
+    (output_dir / f"{atlas_name}.json").write_text(latest_state.read_text())
+    return versioned_path

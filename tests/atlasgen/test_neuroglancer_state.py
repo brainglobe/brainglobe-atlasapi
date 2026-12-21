@@ -22,6 +22,8 @@ ROOT = descriptors.remote_url_s3_http.format("")
 def manifest():
     """Provide a minimal atlas manifest."""
     return {
+        "name": "example_mouse",
+        "version": "3.0",
         "shape": [10, 20, 30],
         "resolution": [25.0, 20.0, 10.0],
         "orientation": "asr",
@@ -181,7 +183,7 @@ def packaging_data(tmp_path, structures):
         terminology=TerminologyInfo(name="example", version="3.0"),
     )
     return SimpleNamespace(
-        working_dir=tmp_path,
+        working_dir=tmp_path / "brainglobe-atlasapi",
         structures_list=structures,
         template_info=template,
         annotation_info=annotation,
@@ -194,7 +196,7 @@ def test_write_state_selects_only_packaged_meshes(
 ):
     """Missing and incomplete meshes do not consume the selection budget."""
     mesh_dir = (
-        tmp_path
+        packaging_data.working_dir
         / "annotation-sets/example/3_0"
         / descriptors.V3_MESHES_DIRECTORY
     )
@@ -202,17 +204,24 @@ def test_write_state_selects_only_packaged_meshes(
     (mesh_dir / "2").touch()
     (mesh_dir / "2.index").touch()
     (mesh_dir / "3.index").touch()
-    output = ng.write_neuroglancer_state(
-        manifest, packaging_data, tmp_path / "state.json"
-    )
+    output = ng.write_neuroglancer_state(manifest, packaging_data)
+    assert output == tmp_path / "ng_state_files/example_mouse_v3.0.json"
+    latest = output.parent / "example_mouse.json"
+    assert latest.read_text() == output.read_text()
     template, annotation, meshes, _ = json.loads(output.read_text())["layers"]
     assert "shaderControls" not in template
     assert annotation["segments"] == ["1", "2", "3"]
     assert meshes["segments"] == ["2"]
+    manifest["version"] = "2.0"
+    manifest["shape"] = [20, 20, 30]
+    older = ng.write_neuroglancer_state(manifest, packaging_data)
+    assert older.name == "example_mouse_v2.0.json"
+    assert older.read_text() != output.read_text()
+    assert latest.read_text() == output.read_text()
 
 
 def test_write_state_reuses_remote_components(
-    tmp_path, manifest, packaging_data, mocker
+    manifest, packaging_data, mocker
 ):
     """Reused images have no local range and meshes are listed remotely."""
     packaging_data.template_info.use_existing = True
@@ -224,9 +233,7 @@ def test_write_state_reuses_remote_components(
         "bucket/mesh/2.index",
         "bucket/mesh/3.index",
     ]
-    output = ng.write_neuroglancer_state(
-        manifest, packaging_data, tmp_path / "state.json"
-    )
+    output = ng.write_neuroglancer_state(manifest, packaging_data)
     template, annotation, meshes, _ = json.loads(output.read_text())["layers"]
     zarr_range.assert_not_called()
     fs.ls.assert_called_once_with(

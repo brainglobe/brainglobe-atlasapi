@@ -19,9 +19,6 @@ import zarr
 
 from brainglobe_atlasapi import descriptors
 from brainglobe_atlasapi.atlas_generation import __version__ as ATLAS_VERSION
-from brainglobe_atlasapi.atlas_generation.neuroglancer_state import (
-    STATE_FILE_NAME,
-)
 from brainglobe_atlasapi.atlas_generation.stacks import (
     BG_OME_ZARR_AXES,
     save_annotation_masks,
@@ -899,8 +896,15 @@ def test_atlas_manifest_exists(wrapup_dir, atlas_dir):
 
 
 def test_neuroglancer_state_written(wrapup_dir, atlas_dir):
-    """A Neuroglancer state is written next to the manifest, with ranges."""
-    state = json.loads((wrapup_dir / atlas_dir / STATE_FILE_NAME).read_text())
+    """Versioned and latest states are written in the sibling directory."""
+    state_dir = wrapup_dir.parent / "ng_state_files"
+    versioned = (
+        state_dir / f"{ATLAS_NAME}_v{ATLAS_VERSION}.{MINOR_VERSION}.json"
+    )
+    latest = state_dir / f"{ATLAS_NAME}.json"
+    assert latest.read_text() == versioned.read_text()
+    assert not (wrapup_dir / atlas_dir / "neuroglancer_state.json").exists()
+    state = json.loads(versioned.read_text())
     layers = {layer["name"]: layer for layer in state["layers"]}
     assert set(layers) == {
         "template",

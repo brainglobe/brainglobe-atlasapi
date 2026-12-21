@@ -36,6 +36,7 @@ from brainglobe_atlasapi.atlas_generation.metadata_utils import (
     generate_metadata_dict,
 )
 from brainglobe_atlasapi.atlas_generation.neuroglancer_state import (
+    STATE_FILE_NAME,
     write_neuroglancer_state,
 )
 from brainglobe_atlasapi.atlas_generation.stacks import (
@@ -819,7 +820,7 @@ def _finalize_atlas_at_resolution(
         metadata_dict,
         packaging_data.structures_list,
         packaging_data.working_dir,
-        atlas_dir / descriptors.V3_NEUROGLANCER_STATE_NAME,
+        atlas_dir / STATE_FILE_NAME,
     )
 
     atlas_name_for_validation = atlas_name_from_repr(atlas_name, resolution[0])

@@ -14,6 +14,9 @@ import ngff_zarr as nz
 
 from brainglobe_atlasapi import descriptors
 
+# File name of the state, written next to the atlas manifest.
+STATE_FILE_NAME = "neuroglancer_state.json"
+
 # Assumed cross-section panel size in pixels, used to fit the atlas in the
 # 2D views.
 PANEL_PIXELS = 600

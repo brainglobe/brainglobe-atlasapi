@@ -895,6 +895,32 @@ def test_atlas_manifest_exists(wrapup_dir, atlas_dir):
     assert (wrapup_dir / atlas_dir / "manifest.json").exists()
 
 
+def test_neuroglancer_state_written(wrapup_dir, atlas_dir):
+    """A Neuroglancer state is written next to the manifest, with ranges."""
+    state = json.loads(
+        (
+            wrapup_dir / atlas_dir / descriptors.V3_NEUROGLANCER_STATE_NAME
+        ).read_text()
+    )
+    layers = {layer["name"]: layer for layer in state["layers"]}
+    assert set(layers) == {
+        "template",
+        f"{ATLAS_NAME}-secondary",
+        "annotation",
+        "region meshes",
+        "hemisphere mask",
+    }
+    ranges = {
+        name: layers[name]["shaderControls"]["normalized"]["range"]
+        for name in ("template", f"{ATLAS_NAME}-secondary")
+    }
+    assert ranges == {
+        "template": [200.0, 200.0],
+        f"{ATLAS_NAME}-secondary": [50.0, 50.0],
+    }
+    assert layers["annotation"]["segments"] == [str(ROOT_ID), "1"]
+
+
 def test_additional_reference_zarr_exists(wrapup_dir, atlas_version):
     """Test that the additional reference zarr is at the expected location."""
     assert (

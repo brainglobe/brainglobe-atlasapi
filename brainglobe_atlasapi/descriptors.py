@@ -65,6 +65,7 @@ V3_ANNOTATION_NAME = "annotations_compressed.ome.zarr"
 V3_ANNOTATION_MASKS_NAME = "annotations.ome.zarr"
 V3_ANNOTATION_MAP_NAME = "annotation_values"
 V3_HEMISPHERES_NAME = "hemispheres.ome.zarr"
+V3_NEUROGLANCER_STATE_NAME = "neuroglancer_state.json"
 
 # Types for the atlas stacks:
 REFERENCE_DTYPE = np.uint16

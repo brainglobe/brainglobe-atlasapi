@@ -914,10 +914,11 @@ def test_neuroglancer_state_written(wrapup_dir, atlas_dir):
         for name in ("template", f"{ATLAS_NAME}-secondary")
     }
     assert ranges == {
-        "template": [200.0, 200.0],
-        f"{ATLAS_NAME}-secondary": [50.0, 50.0],
+        "template": [199.0, 200.0],
+        f"{ATLAS_NAME}-secondary": [49.0, 50.0],
     }
     assert layers["annotation"]["segments"] == [str(ROOT_ID), "1"]
+    assert layers["region meshes"]["segments"] == [str(ROOT_ID), "1"]
 
 
 def test_additional_reference_zarr_exists(wrapup_dir, atlas_version):

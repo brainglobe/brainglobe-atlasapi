@@ -1,15 +1,18 @@
 """Tests for the Neuroglancer state written when packaging an atlas."""
 
 import json
+from types import SimpleNamespace
 
+import dask.array as da
 import numpy as np
 import pytest
 
 from brainglobe_atlasapi import descriptors
 from brainglobe_atlasapi.atlas_generation import neuroglancer_state as ng
-from brainglobe_atlasapi.atlas_generation.stacks import save_template
-from brainglobe_atlasapi.atlas_generation.wrapup import (
-    _transformations_from_scales,
+from brainglobe_atlasapi.atlas_generation.atlas_packaging_data import (
+    AnnotationInfo,
+    TemplateInfo,
+    TerminologyInfo,
 )
 
 ROOT = descriptors.remote_url_s3_http.format("")
@@ -56,38 +59,29 @@ def structures():
     ]
 
 
-def test_s3_http_url_encodes_component_paths():
-    """Spaces and special characters are percent-encoded, slashes kept."""
-    assert ng.s3_http_url("/templates/ref #1? 100% µm/3_1/t.zarr") == (
-        f"{ROOT}templates/ref%20%231%3F%20100%25%20%C2%B5m/3_1/t.zarr"
-    )
-
-
-def test_default_segments_fills_the_hierarchy_top_down():
-    """Whole levels are taken until the budget overflows, then sampled."""
-    structures = hierarchy([1, 10, 50, 200])
-    chosen = ng.default_segments(structures, limit=40)
-
-    depths = {s["id"]: len(s["structure_id_path"]) - 1 for s in structures}
-    by_depth = [
-        sum(1 for value in chosen if depths[value] == depth)
-        for depth in range(4)
-    ]
-    assert len(chosen) == 40
-    assert by_depth == [1, 10, 29, 0]
-    assert ng.default_segments(structures, limit=40) == chosen
-
-
-def test_default_segments_keeps_everything_in_a_small_atlas():
-    """All structures are shown when there are fewer than the limit."""
-    assert len(ng.default_segments(hierarchy([1, 3, 5]), limit=40)) == 9
-
-
 def test_build_state_layers_colours_and_sources(manifest, structures):
-    """Layers stream from S3 and carry the structure colours."""
-    state = ng.build_state(manifest, structures, (2.0, 42.0))
+    """Check layer sources, display settings and anisotropic coordinates."""
+    manifest["additional_references"] = [
+        {
+            "name": "example-nissl-template",
+            "location": "/templates/ref #1? 100% µm/3_1",
+        }
+    ]
+    state = ng._build_state(manifest, structures, (2.0, 42.0), [(1.0, 7.0)])
 
-    template, annotation, meshes, hemisphere = state["layers"]
+    template, nissl, annotation, meshes, hemisphere = state["layers"]
+    assert [layer["name"] for layer in state["layers"]] == [
+        "template",
+        "example-nissl",
+        "annotation",
+        "region meshes",
+        "hemisphere mask",
+    ]
+    assert nissl["source"] == (
+        f"{ROOT}templates/ref%20%231%3F%20100%25%20%C2%B5m/3_1/template.ome.zarr/|zarr3:"
+    )
+    assert nissl["visible"] is False
+    assert nissl["shaderControls"]["normalized"]["range"] == [1.0, 7.0]
     assert template["source"] == (
         f"{ROOT}templates/example/1_0/template.ome.zarr/|zarr3:"
     )
@@ -107,7 +101,7 @@ def test_build_state_layers_colours_and_sources(manifest, structures):
     assert annotation["segments"] == ["1", "2", "3"]
     assert annotation["segmentColors"]["2"] == "#abcdef"
 
-    assert meshes["name"] == "region meshes"
+    assert meshes["segments"] == ["1", "2", "3"]
     assert meshes["source"]["url"] == precomputed
     assert meshes["source"]["subsources"] == {
         "properties": True,
@@ -120,77 +114,127 @@ def test_build_state_layers_colours_and_sources(manifest, structures):
         [10e-6, 20e-6, 25e-6]
     )
     assert state["position"] == [15.0, 10.0, 5.0]
-    assert len(state["projectionOrientation"]) == 4
+    assert state["crossSectionScale"] == pytest.approx(40 / ng.PANEL_PIXELS)
+    assert state["projectionScale"] == pytest.approx(40 * 1.25)
+    assert state["projectionOrientation"] == pytest.approx(
+        [0.0, np.sqrt(0.5), np.sqrt(0.5), 0.0]
+    )
 
 
-def test_build_state_shows_all_regions_in_2d_and_40_meshes_in_3d(manifest):
-    """Every region is painted in 2D, but only 40 meshes are shown."""
+def test_build_state_limits_visible_meshes_by_hierarchy(manifest):
+    """Show every annotation but select a reproducible top-down mesh subset."""
     structures = hierarchy([1, 10, 50, 200])
-    _, annotation, meshes, _ = ng.build_state(
-        manifest, structures, (2.0, 42.0)
-    )["layers"]
+    state = ng._build_state(manifest, structures, None)
+    _, annotation, meshes, _ = state["layers"]
 
-    assert not any(s.startswith("!") for s in annotation["segments"])
-    assert len(annotation["segments"]) == len(structures)
-    assert sum(not s.startswith("!") for s in meshes["segments"]) == 40
+    assert annotation["segments"] == [str(s["id"]) for s in structures]
     assert len(meshes["segments"]) == len(structures)
+    selected = {int(s) for s in meshes["segments"] if not s.startswith("!")}
+    depths = {s["id"]: len(s["structure_id_path"]) - 1 for s in structures}
+    assert [
+        sum(depths[s] == depth for s in selected) for depth in range(4)
+    ] == [1, 10, 29, 0]
+    assert ng._build_state(manifest, structures, None) == state
 
 
-def test_build_state_adds_additional_references_as_hidden_layers(
-    manifest, structures
+@pytest.mark.parametrize("value, expected", [(0, [0, 1]), (200, [199, 200])])
+def test_build_state_expands_constant_ranges(
+    manifest, structures, value, expected
 ):
-    """Each additional reference becomes a hidden image layer."""
-    manifest["additional_references"] = [
-        {"name": "example-nissl-template", "location": "/templates/nissl/3_0"}
-    ]
-    state = ng.build_state(manifest, structures, (2.0, 42.0), [(1.0, 7.0)])
-
-    names = [layer["name"] for layer in state["layers"]]
-    assert names == [
-        "template",
-        "example-nissl",
-        "annotation",
-        "region meshes",
-        "hemisphere mask",
-    ]
-    nissl = state["layers"][1]
-    assert nissl["visible"] is False
-    assert nissl["shaderControls"]["normalized"]["range"] == [1.0, 7.0]
+    """Constant images have a nonzero normalization interval."""
+    state = ng._build_state(manifest, structures, (value, value))
+    assert (
+        state["layers"][0]["shaderControls"]["normalized"]["range"] == expected
+    )
 
 
-def test_build_state_omits_unknown_ranges(manifest, structures):
-    """Without a known range, Neuroglancer picks its own default."""
-    template = ng.build_state(manifest, structures, None)["layers"][0]
-    assert "shaderControls" not in template
-
-
-def test_top_down_orientation_is_a_unit_quaternion():
-    """The 3D view rotation is a unit quaternion for valid orientations."""
-    quaternion = ng.top_down_orientation("asr")
-    assert np.linalg.norm(quaternion) == pytest.approx(1.0)
-    assert ng.top_down_orientation("xyz") is None
-
-
-def test_zarr_range_reads_coarsest_scale(tmp_path):
-    """The range comes from the coarsest level of the multiscale image."""
+def test_zarr_range_reads_coarsest_scale(tmp_path, mocker):
+    """Read the coarsest image instead of the full-resolution volume."""
     stack = np.arange(8**3, dtype=np.uint16).reshape(8, 8, 8)
-    dest = tmp_path / "templates" / "example" / "1_0"
-    save_template(
-        [stack, stack[::2, ::2, ::2]],
-        dest,
-        _transformations_from_scales([[0.025] * 3, [0.05] * 3]),
+    coarsest = stack[::2, ::2, ::2]
+    dest = tmp_path / descriptors.V3_TEMPLATE_NAME
+    dest.mkdir()
+    mocker.patch.object(
+        ng.nz,
+        "from_ngff_zarr",
+        return_value=SimpleNamespace(
+            images=[
+                SimpleNamespace(data=da.from_array(stack)),
+                SimpleNamespace(data=da.from_array(coarsest)),
+            ]
+        ),
     )
-    low, high = ng.zarr_range(dest / descriptors.V3_TEMPLATE_NAME)
-    assert low == 0
-    assert high == float(stack[::2, ::2, ::2].max())
-    assert ng.zarr_range(tmp_path / "missing.ome.zarr") is None
+    assert ng._zarr_range(dest) == (
+        float(coarsest.min()),
+        float(coarsest.max()),
+    )
 
 
-def test_write_neuroglancer_state_writes_json(tmp_path, manifest, structures):
-    """The state file is valid JSON; missing images leave no range set."""
+@pytest.fixture
+def packaging_data(tmp_path, structures):
+    """Provide component information without running the packaging pipeline."""
+    template = TemplateInfo(name="example", version="1.0")
+    annotation = AnnotationInfo(
+        name="example",
+        version="3.0",
+        template=template,
+        terminology=TerminologyInfo(name="example", version="3.0"),
+    )
+    return SimpleNamespace(
+        working_dir=tmp_path,
+        structures_list=structures,
+        template_info=template,
+        annotation_info=annotation,
+        additional_references=[],
+    )
+
+
+def test_write_state_selects_only_packaged_meshes(
+    tmp_path, manifest, packaging_data
+):
+    """Missing and incomplete meshes do not consume the selection budget."""
+    mesh_dir = (
+        tmp_path
+        / "annotation-sets/example/3_0"
+        / descriptors.V3_MESHES_DIRECTORY
+    )
+    mesh_dir.mkdir(parents=True)
+    (mesh_dir / "2").touch()
+    (mesh_dir / "2.index").touch()
+    (mesh_dir / "3.index").touch()
     output = ng.write_neuroglancer_state(
-        manifest, structures, tmp_path, tmp_path / "state.json"
+        manifest, packaging_data, tmp_path / "state.json"
     )
-    state = json.loads(output.read_text())
-    assert state["layers"][0]["name"] == "template"
-    assert "shaderControls" not in state["layers"][0]
+    template, annotation, meshes, _ = json.loads(output.read_text())["layers"]
+    assert "shaderControls" not in template
+    assert annotation["segments"] == ["1", "2", "3"]
+    assert meshes["segments"] == ["2"]
+
+
+def test_write_state_reuses_remote_components(
+    tmp_path, manifest, packaging_data, mocker
+):
+    """Reused images have no local range and meshes are listed remotely."""
+    packaging_data.template_info.use_existing = True
+    packaging_data.annotation_info.use_existing = True
+    zarr_range = mocker.patch.object(ng, "_zarr_range")
+    fs = mocker.patch.object(ng.s3fs, "S3FileSystem").return_value
+    fs.ls.return_value = [
+        "bucket/mesh/2",
+        "bucket/mesh/2.index",
+        "bucket/mesh/3.index",
+    ]
+    output = ng.write_neuroglancer_state(
+        manifest, packaging_data, tmp_path / "state.json"
+    )
+    template, annotation, meshes, _ = json.loads(output.read_text())["layers"]
+    zarr_range.assert_not_called()
+    fs.ls.assert_called_once_with(
+        descriptors.remote_url_s3.format(
+            "annotation-sets/example/3_0/annotations.precomputed/mesh"
+        ),
+        detail=False,
+    )
+    assert "shaderControls" not in template
+    assert annotation["segments"] == ["1", "2", "3"]
+    assert meshes["segments"] == ["2"]

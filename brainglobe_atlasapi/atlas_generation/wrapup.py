@@ -818,8 +818,7 @@ def _finalize_atlas_at_resolution(
 
     write_neuroglancer_state(
         metadata_dict,
-        packaging_data.structures_list,
-        packaging_data.working_dir,
+        packaging_data,
         atlas_dir / STATE_FILE_NAME,
     )
 

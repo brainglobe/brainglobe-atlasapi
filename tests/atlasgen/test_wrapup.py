@@ -897,6 +897,36 @@ def test_atlas_manifest_exists(wrapup_dir, atlas_dir):
     assert (wrapup_dir / atlas_dir / "manifest.json").exists()
 
 
+def test_neuroglancer_state_written(wrapup_dir, atlas_dir):
+    """Versioned and latest states are written in the sibling directory."""
+    state_dir = wrapup_dir.parent / "ng_state_files"
+    versioned = (
+        state_dir / f"{ATLAS_NAME}_v{ATLAS_VERSION}.{MINOR_VERSION}.json"
+    )
+    latest = state_dir / f"{ATLAS_NAME}.json"
+    assert latest.read_text() == versioned.read_text()
+    assert not (wrapup_dir / atlas_dir / "neuroglancer_state.json").exists()
+    state = json.loads(versioned.read_text())
+    layers = {layer["name"]: layer for layer in state["layers"]}
+    assert set(layers) == {
+        "template",
+        f"{ATLAS_NAME}-secondary",
+        "annotation",
+        "region meshes",
+        "hemisphere mask",
+    }
+    ranges = {
+        name: layers[name]["shaderControls"]["normalized"]["range"]
+        for name in ("template", f"{ATLAS_NAME}-secondary")
+    }
+    assert ranges == {
+        "template": [199.0, 200.0],
+        f"{ATLAS_NAME}-secondary": [49.0, 50.0],
+    }
+    assert layers["annotation"]["segments"] == [str(ROOT_ID), "1"]
+    assert layers["region meshes"]["segments"] == [str(ROOT_ID), "1"]
+
+
 def test_additional_reference_zarr_exists(wrapup_dir, atlas_version):
     """Test that the additional reference zarr is at the expected location."""
     assert (

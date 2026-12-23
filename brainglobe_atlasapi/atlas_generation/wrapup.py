@@ -46,6 +46,9 @@ from brainglobe_atlasapi.atlas_generation.mesh_utils import (
 from brainglobe_atlasapi.atlas_generation.metadata_utils import (
     generate_metadata_dict,
 )
+from brainglobe_atlasapi.atlas_generation.neuroglancer_state import (
+    write_neuroglancer_state,
+)
 from brainglobe_atlasapi.atlas_generation.stacks import (
     BG_OME_ZARR_AXES,
     save_annotation,
@@ -842,6 +845,11 @@ def _finalize_atlas_at_resolution(
 
     with open(atlas_dir / "manifest.json", "w") as f:
         json.dump(metadata_dict, f, indent=4)
+
+    if resolution == min(
+        packaging_data.volumes.resolution, key=lambda res: res[0]
+    ):
+        write_neuroglancer_state(metadata_dict, packaging_data)
 
     atlas_name_for_validation = atlas_name_from_repr(atlas_name, resolution[0])
 

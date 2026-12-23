@@ -1,11 +1,10 @@
 """Test atlas validation functions."""
 
-import os
+import copy
 import re
 
 import numpy as np
 import pytest
-import tifffile
 
 from brainglobe_atlasapi import BrainGlobeAtlas
 from brainglobe_atlasapi.atlas_generation.validate_atlases import (
@@ -21,10 +20,10 @@ from brainglobe_atlasapi.atlas_generation.validate_atlases import (
     validate_image_dimensions,
     validate_mesh_matches_image_extents,
     validate_metadata,
+    validate_nested_metadata_structure,
     validate_template_image_pixels,
     validate_unique_acronyms,
 )
-from brainglobe_atlasapi.config import get_brainglobe_dir
 from brainglobe_atlasapi.core import AdditionalRefDict
 
 
@@ -38,53 +37,43 @@ def atlas():
     BrainGlobeAtlas
         A BrainGlobeAtlas instance for testing.
     """
-    return BrainGlobeAtlas("kim_dev_mouse_e11-5_mri-adc_31.5um")
+    return BrainGlobeAtlas(
+        "kim_dev_mouse_e11-5_mri-adc_31.5um", check_latest=False
+    )
 
 
 @pytest.fixture
-def atlas_with_bad_reference_file():
-    """Provide an invalid version of the Allen Mouse atlas for testing.
-    The atlas will have a misnamed template file that won't be found by
-    the API. Restore the original file name after tests complete.
+def atlas_with_missing_template(atlas):
+    """Provide an atlas whose manifest requests a template absent on disk.
 
-    Yields
-    ------
+    The template location is changed in the top-level `template` entry,
+    `annotation_set.template` and `coordinate_space.template`, so the
+    metadata stays internally consistent while pointing at a directory that
+    does not exist. Only the in-memory metadata is changed; nothing on disk
+    is modified.
+
+    Parameters
+    ----------
+    atlas : BrainGlobeAtlas
+        A valid BrainGlobeAtlas instance.
+
+    Returns
+    -------
     BrainGlobeAtlas
-        An invalid BrainGlobeAtlas instance for testing.
+        The atlas with its template location pointing at a missing directory.
     """
-    good_name = get_brainglobe_dir() / "allen_mouse_100um_v1.2/reference.tiff"
-    bad_name = (
-        get_brainglobe_dir() / "allen_mouse_100um_v1.2/reference_bad.tiff"
+    atlas.metadata = copy.deepcopy(atlas.metadata)
+    template_name = atlas.metadata["template"]["name"]
+    missing_location = atlas.metadata["template"]["location"].replace(
+        template_name, f"{template_name}-missing"
     )
-    os.rename(good_name, bad_name)
-    yield BrainGlobeAtlas("allen_mouse_100um")
-    os.rename(bad_name, good_name)
-
-
-@pytest.fixture
-def atlas_with_bad_reference_tiff_content():
-    """Provide an invalid version of the Allen Mouse atlas for testing.
-    The atlas will have a misnamed template file that won't be found
-    by the API. Restore the original file after tests complete.
-
-    Yields
-    ------
-    BrainGlobeAtlas
-        An invalid BrainGlobeAtlas instance for testing.
-    """
-    BrainGlobeAtlas("allen_mouse_100um")  # ensure atlas is locally downloaded
-    actual_name = (
-        get_brainglobe_dir() / "allen_mouse_100um_v1.2/reference.tiff"
-    )
-    backup_name = (
-        get_brainglobe_dir() / "allen_mouse_100um_v1.2/reference_backup.tiff"
-    )
-    os.rename(actual_name, backup_name)
-    too_small_reference = np.ones((3, 3, 3), dtype=np.uint16)
-    tifffile.imwrite(actual_name, too_small_reference)
-    yield BrainGlobeAtlas("allen_mouse_100um")
-    os.remove(actual_name)
-    os.rename(backup_name, actual_name)
+    for template in (
+        atlas.metadata["template"],
+        atlas.metadata["annotation_set"]["template"],
+        atlas.metadata["coordinate_space"]["template"],
+    ):
+        template["location"] = missing_location
+    return atlas
 
 
 @pytest.fixture
@@ -96,74 +85,43 @@ def atlas_with_missing_structure():
     BrainGlobeAtlas
         A modified BrainGlobeAtlas instance with a missing structure.
     """
-    atlas = BrainGlobeAtlas("osten_mouse_100um")
+    atlas = BrainGlobeAtlas("osten_mouse_100um", check_latest=False)
     modified_structures = atlas.structures.copy()
     modified_structures.pop(688)
 
-    modified_atlas = BrainGlobeAtlas("osten_mouse_100um")
+    modified_atlas = BrainGlobeAtlas("osten_mouse_100um", check_latest=False)
     modified_atlas.structures = modified_structures
     return modified_atlas
 
 
 @pytest.fixture
-def atlas_with_valid_additional_reference():
-    """Provide a testing-only version of the Allen Mouse atlas with
-    a valid additional reference.
+def atlas_with_reference_matching_additional_reference(atlas):
+    """Provide an atlas whose additional reference duplicates its template.
 
-    The instance of the atlas returned has an additional reference
-    consisting of an array of 1s, of the correct size.
-    Remove the additional reference file after tests complete.
+    The additional reference entry requests the main template's location,
+    so it loads the same data as the main template. Only the in-memory
+    atlas is changed; nothing on disk is modified.
 
-    Yields
-    ------
-    BrainGlobeAtlas
-        A BrainGlobeAtlas instance with a valid additional reference.
-    """
-    allen_100 = BrainGlobeAtlas(
-        "allen_mouse_100um"
-    )  # ensure atlas is locally downloaded
-    additional_reference_name = (
-        get_brainglobe_dir()
-        / "allen_mouse_100um_v1.2/mock_additional_reference.tiff"
-    )
-    additional_reference = np.ones(allen_100.reference.shape, dtype=np.uint16)
-    allen_100.additional_references = AdditionalRefDict(
-        ["mock_additional_reference"],
-        data_path=get_brainglobe_dir() / "allen_mouse_100um_v1.2",
-    )
-    tifffile.imwrite(additional_reference_name, additional_reference)
-    yield allen_100
-    os.remove(additional_reference_name)
+    Parameters
+    ----------
+    atlas : BrainGlobeAtlas
+        A valid BrainGlobeAtlas instance.
 
-
-@pytest.fixture
-def atlas_with_reference_matching_additional_reference():
-    """Provide an invalid version of the Allen Mouse atlas for testing.
-
-    The atlas has an additional reference containing the same data as the main
-    reference image. Remove the additional reference file after tests complete.
-
-    Yields
-    ------
+    Returns
+    -------
     BrainGlobeAtlas
         An invalid BrainGlobeAtlas instance with a duplicate additional
         reference.
     """
-    allen_100 = BrainGlobeAtlas(
-        "allen_mouse_100um"
-    )  # ensure atlas is locally downloaded
-    additional_reference_name = (
-        get_brainglobe_dir()
-        / "allen_mouse_100um_v1.2/mock_additional_reference.tiff"
+    main_template = atlas.metadata["annotation_set"]["template"]
+    atlas.additional_references = AdditionalRefDict(
+        references_list=[
+            {**main_template, "name": "duplicate-of-main-template"}
+        ],
+        data_path=atlas.root_dir,
+        resolution=atlas.resolution,
     )
-    additional_reference = allen_100.reference
-    allen_100.additional_references = AdditionalRefDict(
-        ["mock_additional_reference"],
-        data_path=get_brainglobe_dir() / "allen_mouse_100um_v1.2",
-    )
-    tifffile.imwrite(additional_reference_name, additional_reference)
-    yield allen_100
-    os.remove(additional_reference_name)
+    return atlas
 
 
 @pytest.mark.xfail(
@@ -180,9 +138,9 @@ def test_valid_atlas_passes_all_validations(atlas):
     """
     validation_functions = get_all_validation_functions()
     for validation_function in validation_functions:
-        assert validation_function(
-            atlas
-        ), f"Function {validation_function.__name__} fails on valid atlas."
+        assert validation_function(atlas), (
+            f"Function {validation_function.__name__} fails on valid atlas."
+        )
 
 
 def test_validate_mesh_matches_image_extents_negative(mocker, atlas):
@@ -208,21 +166,17 @@ def test_validate_mesh_matches_image_extents_negative(mocker, atlas):
         validate_mesh_matches_image_extents(atlas)
 
 
-@pytest.mark.xfail(
-    reason="This test is currently failing as the validation functions "
-    "have not been updated to work with the new atlas structure."
-)
-def test_invalid_atlas_path(atlas_with_bad_reference_file):
+def test_invalid_atlas_path(atlas_with_missing_template):
     """Verify `validate_atlas_files` raises an error for a missing
-    reference file.
+    template file.
 
     Parameters
     ----------
-    atlas_with_bad_reference_file : BrainGlobeAtlas
-        An atlas instance with a bad reference file path.
+    atlas_with_missing_template : BrainGlobeAtlas
+        An atlas instance whose template location does not exist on disk.
     """
     with pytest.raises(AssertionError, match="Expected file not found"):
-        validate_atlas_files(atlas_with_bad_reference_file)
+        validate_atlas_files(atlas_with_missing_template)
 
 
 def test_validate_atlas_name_not_listed():
@@ -266,7 +220,9 @@ def test_catch_missing_mesh_files():
     For "allen_mouse_100um", structure 545 does not have an obj file,
     so this validation function should fail and raise an error.
     """
-    atlas_with_missing_mesh_file = BrainGlobeAtlas("allen_mouse_100um")
+    atlas_with_missing_mesh_file = BrainGlobeAtlas(
+        "allen_mouse_100um", check_latest=False
+    )
     with pytest.raises(
         AssertionError,
         match=r"Structures with IDs \[.*?\] are in the atlas, "
@@ -298,32 +254,30 @@ def test_catch_missing_structures(atlas_with_missing_structure):
         catch_missing_structures(atlas_with_missing_structure)
 
 
-@pytest.mark.xfail(
-    reason="This test is currently failing as the validation functions "
-    "have not been updated to work with the new atlas structure."
-)
-def test_atlas_image_dimensions_match_negative(
-    atlas_with_bad_reference_tiff_content,
-):
-    """Check that an atlas with different annotation and reference
+def test_atlas_image_dimensions_match_negative(mocker, atlas):
+    """Check that an atlas with different annotation and template
     dimensions is flagged by the validation.
 
     Parameters
     ----------
-    atlas_with_bad_reference_tiff_content : BrainGlobeAtlas
-        An atlas instance with mismatched image dimensions.
+    mocker : pytest_mock.MockerFixture
+        Mocker fixture for patching.
+    atlas : BrainGlobeAtlas
+        A BrainGlobeAtlas instance.
     """
+    too_small_template = np.ones((3, 3, 3), dtype=np.uint16)
+    mocker.patch(
+        "brainglobe_atlasapi.BrainGlobeAtlas.template",
+        new_callable=mocker.PropertyMock,
+        return_value=too_small_template,
+    )
     with pytest.raises(
         AssertionError,
-        match=r"Annotation and reference image have different dimensions.*",
+        match=r"Annotation and template image have different dimensions.*",
     ):
-        validate_image_dimensions(atlas_with_bad_reference_tiff_content)
+        validate_image_dimensions(atlas)
 
 
-@pytest.mark.xfail(
-    reason="This test is currently failing as the validation functions "
-    "have not been updated to work with the new atlas structure."
-)
 def test_atlas_additional_reference_same(
     atlas_with_reference_matching_additional_reference,
 ):
@@ -430,7 +384,7 @@ def test_odd_and_even_pass_atlas_symmetry(mocker, atlas, width):
             "contains_inv@lid_character_1um",
             False,
             "contains invalid characters.",
-            id="invalid charachter (@)",
+            id="invalid character (@)",
         ),
         pytest.param(
             "10um_atlas_name_does_not_end_with_resolution",
@@ -523,6 +477,135 @@ def test_validate_metadata(atlas, metadata, expected_output, error_message):
             validate_metadata(atlas)
     else:
         assert validate_metadata(atlas) == expected_output
+
+
+def test_validate_nested_metadata_structure_passes(atlas):
+    """Verify `validate_nested_metadata_structure` passes for a valid atlas.
+
+    Parameters
+    ----------
+    atlas : BrainGlobeAtlas
+        A valid BrainGlobeAtlas instance.
+    """
+    assert validate_nested_metadata_structure(atlas)
+
+
+@pytest.mark.parametrize(
+    ["metadata_transform", "expected_error_message"],
+    [
+        pytest.param(
+            lambda metadata: metadata.pop("coordinate_space"),
+            r"atlas\.metadata is missing key: coordinate_space",
+            id="missing top-level component",
+        ),
+        pytest.param(
+            lambda metadata: metadata.update(
+                {"terminology": ["not", "a", "dict"]}
+            ),
+            r"terminology should be a dict, but got list\.",
+            id="component not a dict",
+        ),
+        pytest.param(
+            lambda metadata: metadata["template"].pop("location"),
+            r"template is missing key: location",
+            id="missing location key",
+        ),
+        pytest.param(
+            lambda metadata: metadata["coordinate_space"].update(
+                {"version": 3.0}
+            ),
+            r"coordinate_space\.version should be of type str, "
+            r"but got float\.",
+            id="key with non-str value",
+        ),
+        pytest.param(
+            lambda metadata: metadata["annotation_set"].pop("terminology"),
+            r"annotation_set is missing key: terminology",
+            id="missing nested sub-dict in annotation_set",
+        ),
+        pytest.param(
+            lambda metadata: metadata["annotation_set"]["template"].update(
+                {"version": "9.9"}
+            ),
+            r"annotation_set\.template \(.*'version': '9\.9'.*\) "
+            r"does not match template \(",
+            id="annotation_set template version mismatch",
+        ),
+        pytest.param(
+            lambda metadata: metadata["annotation_set"]["terminology"].update(
+                {"name": "different-terminology"}
+            ),
+            r"annotation_set\.terminology \(.*'name': "
+            r"'different-terminology'.*\) does not match terminology \(",
+            id="annotation_set terminology name mismatch",
+        ),
+    ],
+)
+def test_validate_nested_metadata_structure_negative(
+    atlas, metadata_transform, expected_error_message
+):
+    """Verify `validate_nested_metadata_structure` fails with a message
+    identifying the failing key for various malformed metadata structures.
+
+    Parameters
+    ----------
+    atlas : BrainGlobeAtlas
+        A BrainGlobeAtlas instance.
+    metadata_transform : callable
+        Function that mutates a deep copy of `atlas.metadata` in place
+        to introduce a specific structural fault.
+    expected_error_message : str
+        Regex matching the expected AssertionError message.
+    """
+    mutated_metadata = copy.deepcopy(atlas.metadata)
+    metadata_transform(mutated_metadata)
+    atlas.metadata = mutated_metadata
+
+    with pytest.raises(AssertionError, match=expected_error_message):
+        validate_nested_metadata_structure(atlas)
+
+
+@pytest.mark.parametrize(
+    ["metadata", "expected_type_name"],
+    [
+        pytest.param(None, "NoneType", id="metadata is None"),
+        pytest.param(
+            ["template", "annotation_set", "terminology", "coordinate_space"],
+            "list",
+            id="metadata is a list of the expected key names",
+        ),
+        pytest.param(
+            "template annotation_set terminology coordinate_space",
+            "str",
+            id="metadata is a string containing the expected key names",
+        ),
+    ],
+)
+def test_validate_nested_metadata_structure_non_dict_metadata(
+    atlas, metadata, expected_type_name
+):
+    """Verify `validate_nested_metadata_structure` fails with a message
+    naming the actual type when `atlas.metadata` is not a dict.
+
+    The list and string cases both contain the expected key names, so a
+    plain membership test would wrongly report them as present.
+
+    Parameters
+    ----------
+    atlas : BrainGlobeAtlas
+        A BrainGlobeAtlas instance.
+    metadata : object
+        A non-dict value to assign to `atlas.metadata`.
+    expected_type_name : str
+        The type name expected to appear in the AssertionError message.
+    """
+    atlas.metadata = metadata
+
+    expected_error_message = re.escape(
+        f"atlas.metadata should be a dict, but got {expected_type_name}."
+    )
+    with pytest.raises(AssertionError, match=expected_error_message):
+        validate_nested_metadata_structure(atlas)
 
 
 def test_validate_unique_acronyms_fail(mocker, atlas):

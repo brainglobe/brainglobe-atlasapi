@@ -68,12 +68,16 @@ A number of atlases are in development; those available currently are shown in t
 | [Duke Developmental Rat Brain Atlas](https://doi.org/10.1016/j.neuroimage.2013.01.017) | 25 micron | P0, P2, P4, P8, P12, P18, P24, P40 and P80 | MRI | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#duke-developmental-rat-brain-atlas) |
 | [Allen CCFv1 Mouse Brain Atlas](https://doi.org/10.1038/nature05453) | 25 micron | P56 | Nissl | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#allen-ccfv1-mouse-brain-atlas) |
 | [LAMBADA Developmental Mouse Brain Atlas](https://doi.org/10.1016/j.cell.2026.03.013) | 25 micron | P3, P5, P7, P9, P12, P14 and P21 | LSFM | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#lambada-developmental-mouse-brain-atlas) |
+| [Allen MOmap Mouse Brain atlas](https://doi.org/10.1016/j.cell.2026.08.046) | 10 micron | P56 | STPT | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#allen-momap-mouse-brain-atlas) |
+| [African Mole-rat Brain Atlas](https://doi.org/10.64898/2026.10.04.756554) | 20 micron | Adult | LSFM, additional references for fUSI | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#african-mole-rat-brain-atlas) |
+| [Williams Sheep Brain Atlas](https://doi.org/10.1021/acschemneuro.4c00561) | 500 micron | Adult | MRI (T1w) | [![More info](https://img.shields.io/badge/More%20info-Click%20here-blue)](https://brainglobe.info/documentation/brainglobe-atlasapi/usage/atlas-details.html#williams-sheep-brain-atlas) |
 <!-- END_ATLAS_TABLE -->
 
 **Acronyms:**
 - **dpf**: Days Post Fertilisation
 - **E**: Embryonic day
 - **FISH**: Fluorescent In Situ Hybridisation
+- **fUSI**: Functional Ultrasound Imaging
 - **IHC**: Immunohistochemistry
 - **LSFM**: Light Sheet Fluorescent Microscopy
 - **MRI**: Magnetic Resonance Imaging
@@ -100,6 +104,7 @@ To see a list of atlases use `brainglobe_atlasapi.show_atlases`
 
 ```python
 from brainglobe_atlasapi import show_atlases
+
 show_atlases()
 #                                Brainglobe Atlases
 # ╭──────────────────────────────────┬────────────┬───────────────┬──────────────╮
@@ -124,6 +129,7 @@ e.g. for the 25um Allen Mouse Brain Atlas:
 
 ```python
 from brainglobe_atlasapi.bg_atlas import BrainGlobeAtlas
+
 atlas = BrainGlobeAtlas("allen_mouse_25um")
 ```
 
@@ -169,6 +175,7 @@ Each brain region can also be accessed by the acronym, e.g. for primary visual c
 
 ```python
 from pprint import pprint
+
 VISp = atlas.structures["VISp"]
 pprint(VISp)
 # {'acronym': 'VISp',
@@ -222,7 +229,7 @@ The raw data should be hosted on a publicly accessible repository so that anyone
 If you need to add any dependencies, please add them as an extra in the `pyproject.toml` file, e.g.:
 
 ```python
-[project.optional-dependencies]
+[project.optional - dependencies]
 allenmouse = ["allensdk"]
 newatlas = ["dependency_1", "dependency_2"]
 ```

@@ -108,7 +108,11 @@ def test_atlas_name_matches_lastversions():
 
     assert len(atlas_name_values) == len(set(atlas_name_values))
     assert len(last_version_names) == len(set(last_version_names))
-    assert set(atlas_name_values).issuperset(set(last_version_names))
+    missing_atlases = sorted(set(last_version_names) - set(atlas_name_values))
+    assert not missing_atlases, (
+        "Atlases in last_versions.conf missing from AtlasName: "
+        f"{missing_atlases}"
+    )
 
 
 def test_get_all_atlases_custom_atlases(mocker):

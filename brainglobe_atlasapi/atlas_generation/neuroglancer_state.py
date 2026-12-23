@@ -7,7 +7,7 @@ can be opened directly once the atlas is uploaded.
 import json
 import random
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple, TypeAlias
+from typing import Any, Dict, List, Optional, Sequence, Tuple, TypeAlias
 from urllib.parse import quote
 
 import dask.array as da
@@ -17,6 +17,7 @@ import s3fs
 from brainglobe_atlasapi import descriptors
 from brainglobe_atlasapi.atlas_generation.atlas_packaging_data import (
     AtlasPackagingData,
+    TemplateInfo,
 )
 from brainglobe_atlasapi.utils import get_latest_version
 
@@ -44,6 +45,18 @@ def _component_relative(component: dict, filename: str = "") -> str:
 
 def _zarr_source(relative: str) -> str:
     return f"{_s3_http_url(relative)}/|zarr3:"
+
+
+def _component_range(
+    component_info: TemplateInfo, working_dir: Path
+) -> Optional[ImageRange]:
+    """Return the intensity range of a locally packaged image component.
+
+    Returns None for reused components, which are not available locally.
+    """
+    if component_info.use_existing or component_info.stub is None:
+        return None
+    return _zarr_range(working_dir / component_info.stub)
 
 
 def _zarr_range(zarr_path: Path) -> Optional[ImageRange]:
@@ -133,7 +146,7 @@ def _build_state(
     def image_layer(
         source: str, image_range: Optional[ImageRange], name: str, **extra
     ) -> dict:
-        layer = {"type": "image", "source": source}
+        layer: dict[str, Any] = {"type": "image", "source": source}
         if image_range is not None:
             low, high = image_range
             if low == high:
@@ -272,18 +285,10 @@ def write_neuroglancer_state(
     """
     working_dir = packaging_data.working_dir
     template_info = packaging_data.template_info
-    template_range = (
-        None
-        if template_info.use_existing
-        else _zarr_range(working_dir / template_info.stub)
-    )
+    template_range = _component_range(template_info, working_dir)
     reference_ranges = [
-        (
-            None
-            if ref_info.use_existing
-            else _zarr_range(working_dir / ref_info.stub)
-        )
-        for ref_info, _ in packaging_data.additional_references
+        _component_range(ref_info, working_dir)
+        for ref_info, _ in packaging_data.volumes.additional_references
     ]
     annotation_info = packaging_data.annotation_info
     mesh_stub = descriptors.format_meshes_stub(

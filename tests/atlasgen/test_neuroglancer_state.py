@@ -187,7 +187,7 @@ def packaging_data(tmp_path, structures):
         structures_list=structures,
         template_info=template,
         annotation_info=annotation,
-        additional_references=[],
+        volumes=SimpleNamespace(additional_references=[]),
     )
 
 

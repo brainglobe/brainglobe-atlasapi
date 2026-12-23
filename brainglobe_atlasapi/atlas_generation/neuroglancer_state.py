@@ -278,9 +278,11 @@ def write_neuroglancer_state(
         else _zarr_range(working_dir / template_info.stub)
     )
     reference_ranges = [
-        None
-        if ref_info.use_existing
-        else _zarr_range(working_dir / ref_info.stub)
+        (
+            None
+            if ref_info.use_existing
+            else _zarr_range(working_dir / ref_info.stub)
+        )
         for ref_info, _ in packaging_data.additional_references
     ]
     annotation_info = packaging_data.annotation_info

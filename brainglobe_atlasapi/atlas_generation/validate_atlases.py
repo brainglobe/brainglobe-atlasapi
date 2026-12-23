@@ -83,9 +83,9 @@ def validate_atlas_files(atlas: BrainGlobeAtlas) -> bool:
         ),
     ]
     for _, expected_path in expected_files:
-        assert (
-            expected_path.exists()
-        ), f"Expected file not found at {expected_path}"
+        assert expected_path.exists(), (
+            f"Expected file not found at {expected_path}"
+        )
 
     return True
 
@@ -259,6 +259,11 @@ def validate_image_dimensions(atlas: BrainGlobeAtlas) -> bool:
         f"Annotation image has dimension: {atlas.annotation.shape}, "
         f"while template image has dimension {atlas.template.shape}."
     )
+    assert atlas.hemispheres.shape == atlas.template.shape, (
+        "Hemisphere and template images have different dimensions. \n"
+        f"Hemisphere image has dimension: {atlas.hemispheres.shape}, "
+        f"while template image has dimension {atlas.template.shape}."
+    )
     return True
 
 
@@ -296,9 +301,9 @@ def validate_additional_references(atlas: BrainGlobeAtlas) -> bool:
             f"Additional reference {additional_reference} "
             "has unexpected dimension."
         )
-        assert not np.all(
-            additional_reference == atlas.template
-        ), "Additional reference is not different to main reference."
+        assert not np.all(additional_reference == atlas.template), (
+            "Additional reference is not different to main reference."
+        )
     return True
 
 
@@ -437,9 +442,9 @@ def validate_template_image_pixels(atlas: BrainGlobeAtlas) -> bool:
         If all pixel values in the template image are less than 128,
         suggesting incorrect scaling.
     """
-    assert not np.all(
-        atlas.template < 128
-    ), f"Template image is likely wrongly rescaled to {REFERENCE_DTYPE}"
+    assert not np.all(atlas.template < 128), (
+        f"Template image is likely wrongly rescaled to {REFERENCE_DTYPE}"
+    )
     return True
 
 
@@ -477,9 +482,9 @@ def validate_annotation_symmetry(atlas: BrainGlobeAtlas) -> bool:
         centre[2] + (4 + remainder)
     ]
     label_5_right_of_centre = central_leftright_axis_annotations[centre[2] - 5]
-    assert (
-        label_5_left_of_centre == label_5_right_of_centre
-    ), "Annotation labels are asymmetric."
+    assert label_5_left_of_centre == label_5_right_of_centre, (
+        "Annotation labels are asymmetric."
+    )
     return True
 
 
@@ -516,9 +521,9 @@ def validate_unique_acronyms(atlas: BrainGlobeAtlas) -> bool:
         else:
             seen.add(acronym)
 
-    assert (
-        len(duplicates) == 0
-    ), f"Duplicate acronyms found in atlas structures: {sorted(duplicates)}"
+    assert len(duplicates) == 0, (
+        f"Duplicate acronyms found in atlas structures: {sorted(duplicates)}"
+    )
     return True
 
 
@@ -553,9 +558,9 @@ def validate_atlas_name(atlas: BrainGlobeAtlas) -> bool:
 
     assert name == name.lower(), f"Atlas name {name} cannot contain capitals."
 
-    assert re.match(
-        allowed_chars, name
-    ), f"Atlas name {name} contains invalid characters."
+    assert re.match(allowed_chars, name), (
+        f"Atlas name {name} contains invalid characters."
+    )
 
     resolution_pattern = r"\d+(\.\d+)?(nm|um|mm)$"
     assert re.search(resolution_pattern, res), (
@@ -585,9 +590,9 @@ def validate_atlas_name_listed(atlas: BrainGlobeAtlas) -> bool:
         If the atlas name is not listed in atlas_name.py.
     """
     name = atlas.atlas_name
-    assert name in get_args(
-        AtlasName
-    ), f"Atlas name {name} is not listed in atlas_name.py"
+    assert name in get_args(AtlasName), (
+        f"Atlas name {name} is not listed in atlas_name.py"
+    )
     return True
 
 
@@ -621,6 +626,134 @@ def validate_metadata(atlas: BrainGlobeAtlas) -> bool:
             f"{key} should be of type {type(value).__name__}, "
             f"but got {type(atlas.metadata[key]).__name__}."
         )
+    return True
+
+
+def _validate_component_metadata_shape(
+    component: dict, label: str, nested_keys: tuple[str, ...] = ()
+) -> bool:
+    """Validate that a component metadata dict has the expected shape.
+
+    Recursively checks that `component` is a dict containing `name`,
+    `version`, and `location` keys of type `str`, and that any sub-dicts
+    named in `nested_keys` are themselves present and have the same
+    three-key shape.
+
+    Parameters
+    ----------
+    component : dict
+        The component metadata dict to validate (e.g.
+        `atlas.metadata["template"]`).
+    label : str
+        A human-readable label for `component`, used in assertion
+        messages (e.g. "template", "annotation_set.template").
+    nested_keys : tuple of str, optional
+        Names of sub-dicts within `component` that should be recursively
+        validated against the same three-key shape. By default, empty.
+
+    Returns
+    -------
+    bool
+        True if `component` and any nested sub-dicts have the expected
+        shape.
+
+    Raises
+    ------
+    AssertionError
+        If `component` is not a dict, is missing a required key, a key
+        has the wrong type, or a nested sub-dict fails the same checks.
+    """
+    assert isinstance(component, dict), (
+        f"{label} should be a dict, but got {type(component).__name__}."
+    )
+
+    for key in ("name", "version", "location"):
+        assert key in component, f"{label} is missing key: {key}"
+        assert isinstance(component[key], str), (
+            f"{label}.{key} should be of type str, "
+            f"but got {type(component[key]).__name__}."
+        )
+
+    for nested_key in nested_keys:
+        assert nested_key in component, f"{label} is missing key: {nested_key}"
+        _validate_component_metadata_shape(
+            component[nested_key], f"{label}.{nested_key}"
+        )
+
+    return True
+
+
+def validate_nested_metadata_structure(atlas: BrainGlobeAtlas) -> bool:
+    """Validate the nested component metadata structure of the atlas.
+
+    Checks that `atlas.metadata` contains `template`, `annotation_set`,
+    `terminology`, and `coordinate_space` entries, that each is a dict
+    with `name`, `version`, and `location` string keys, that
+    `annotation_set` additionally contains `template` and `terminology`
+    sub-dicts of the same shape, and that `coordinate_space` additionally
+    contains a `template` sub-dict of the same shape.
+
+    Also checks that the `template` and `terminology` sub-dicts of
+    `annotation_set` are identical to the top-level `template` and
+    `terminology` entries.
+
+    Parameters
+    ----------
+    atlas : BrainGlobeAtlas
+        The BrainGlobeAtlas object to validate.
+
+    Returns
+    -------
+    bool
+        True if the nested metadata structure adheres to the expected
+        shape and `annotation_set` is consistent with the top-level
+        `template` and `terminology`.
+
+    Raises
+    ------
+    AssertionError
+        If a required component is missing from the metadata, is not a
+        dict, is missing a required string key, or if the `template` or
+        `terminology` sub-dict of `annotation_set` differs from the
+        corresponding top-level entry.
+    """
+    assert isinstance(atlas.metadata, dict), (
+        "atlas.metadata should be a dict, but got "
+        f"{type(atlas.metadata).__name__}."
+    )
+
+    required_keys = (
+        "template",
+        "annotation_set",
+        "terminology",
+        "coordinate_space",
+    )
+    for key in required_keys:
+        assert key in atlas.metadata, f"atlas.metadata is missing key: {key}"
+
+    _validate_component_metadata_shape(atlas.metadata["template"], "template")
+    _validate_component_metadata_shape(
+        atlas.metadata["terminology"], "terminology"
+    )
+    _validate_component_metadata_shape(
+        atlas.metadata["annotation_set"],
+        "annotation_set",
+        nested_keys=("template", "terminology"),
+    )
+    _validate_component_metadata_shape(
+        atlas.metadata["coordinate_space"],
+        "coordinate_space",
+        nested_keys=("template",),
+    )
+
+    for key in ("template", "terminology"):
+        nested_component = atlas.metadata["annotation_set"][key]
+        top_level_component = atlas.metadata[key]
+        assert nested_component == top_level_component, (
+            f"annotation_set.{key} ({nested_component}) does not match "
+            f"{key} ({top_level_component})."
+        )
+
     return True
 
 
@@ -681,6 +814,7 @@ def get_all_validation_functions():
         validate_unique_acronyms,
         validate_atlas_name,
         validate_atlas_name_listed,
+        validate_nested_metadata_structure,
     ]
 
 
@@ -742,8 +876,6 @@ if __name__ == "__main__":
     # list to store the validation functions
     all_validation_functions = get_all_validation_functions()
 
-    valid_atlases = []
-    invalid_atlases = []
     validation_results = {}
 
     for atlas_name, version in get_all_atlases_lastversions().items():

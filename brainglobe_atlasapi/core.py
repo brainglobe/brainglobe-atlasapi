@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import math
 import warnings
 from collections import UserDict, deque
+from collections.abc import Callable
 from pathlib import Path
 from typing import (
     Dict,
     Generic,
     List,
     Literal,
+    Optional,
     Tuple,
     TypeVar,
     Union,
@@ -25,10 +28,10 @@ import pandas as pd
 import s3fs
 import zarr
 from brainglobe_space import AnatomicalSpace
-from fsspec.callbacks import TqdmCallback
 
+from brainglobe_atlasapi import descriptors
+from brainglobe_atlasapi.callback import AtlasCallback
 from brainglobe_atlasapi.descriptors import (
-    ATLAS_ORIENTATION,
     HEMISPHERES_DTYPE,
     V3_ANNOTATION_MAP_NAME,
     V3_ANNOTATION_MASKS_NAME,
@@ -37,8 +40,8 @@ from brainglobe_atlasapi.descriptors import (
     V3_MESHES_DIRECTORY,
     V3_TEMPLATE_NAME,
     V3_TERMINOLOGY_NAME,
-    remote_url_s3,
 )
+from brainglobe_atlasapi.manifest import normalize_manifest
 from brainglobe_atlasapi.structure_class import StructuresDict
 from brainglobe_atlasapi.utils import (
     load_structures_from_csv,
@@ -100,9 +103,18 @@ class Atlas(Generic[AtlasArray]):
     ----------
     path : str or Path object
         Path to folder containing data info.
+    resolution : float or None
+        Requested resolution, in micrometres: the first axis of a
+        non-isotropic atlas, e.g. 16 for 16 x 16 x 20 um. Defaults to the
+        finest available for manifests offering several.
+    remote : str
+        Remote to fetch data from; defaults to the BrainGlobe bucket.
     dask : bool
         If True, atlas array properties return dask arrays instead of loading
         them into memory as numpy arrays.
+    fn_update : Callable, optional
+        Handler function to update during download. Takes the number of files
+        fetched so far and the total number of files to fetch.
     """
 
     left_hemisphere_value = 1
@@ -113,6 +125,9 @@ class Atlas(Generic[AtlasArray]):
         self: Atlas[npt.NDArray[np.integer]],
         path: Union[str, Path],
         dask: Literal[False] = False,
+        resolution: Optional[float] = None,
+        remote: str = descriptors.DEFAULT_REMOTE,
+        fn_update: Callable | None = None,
     ) -> None: ...
 
     @overload
@@ -120,6 +135,9 @@ class Atlas(Generic[AtlasArray]):
         self: Atlas[da.Array],
         path: Union[str, Path],
         dask: Literal[True] = True,
+        resolution: Optional[float] = None,
+        remote: str = descriptors.DEFAULT_REMOTE,
+        fn_update: Callable | None = None,
     ) -> None: ...
 
     @overload
@@ -127,17 +145,39 @@ class Atlas(Generic[AtlasArray]):
         self: Atlas[AtlasArray],
         path: Union[str, Path],
         dask: bool = False,
+        resolution: Optional[float] = None,
+        remote: str = descriptors.DEFAULT_REMOTE,
+        fn_update: Callable | None = None,
     ) -> None: ...
 
-    def __init__(self, path: Union[str, Path], dask: bool = False):
+    def __init__(
+        self,
+        path: str | Path,
+        dask: bool = False,
+        resolution: Optional[float] = None,
+        remote: str = descriptors.DEFAULT_REMOTE,
+        fn_update: Callable | None = None,
+    ):
         self.dask = dask
+        self.fn_update = fn_update
         self._template_pyramid_level = 0
         self._annotation_pyramid_level = 0
         self.fs = s3fs.S3FileSystem(anon=True)
+        self._remote = remote
 
         atlas_path = Path(path)
         self.root_dir = atlas_path.parents[3]
-        self.metadata = read_json(atlas_path)
+        self.metadata = normalize_manifest(
+            read_json(atlas_path), resolution, self.root_dir
+        )
+        if self.orientation != descriptors.ATLAS_ORIENTATION:
+            warnings.warn(
+                f"{self.metadata['name']} is stored in '{self.orientation}' "
+                "orientation, not BrainGlobe's standard "
+                f"'{descriptors.ATLAS_ORIENTATION}'. It is returned as "
+                "stored; use brainglobe_space.AnatomicalSpace to map between "
+                "orientations."
+            )
         structures_path = (
             self.root_dir
             / self.metadata["terminology"]["location"][1:]
@@ -189,13 +229,17 @@ class Atlas(Generic[AtlasArray]):
 
         # Add entry for file paths:
         for struct in structures_list:
-            struct["mesh_filename"] = meshes_path / f'{struct["id"]}'
+            struct["mesh_filename"] = meshes_path / f"{struct['id']}"
 
-        self.structures = StructuresDict(structures_list)
+        self.structures = StructuresDict(
+            structures_list,
+            remote=self._remote,
+            dequantize_meshes=self.metadata.get("format") == "atlas-assets",
+        )
 
         # Instantiate SpaceConvention object describing the current atlas:
         self.space = AnatomicalSpace(
-            origin=ATLAS_ORIENTATION,
+            origin=self.orientation,
             shape=self.shape,
             resolution=self.resolution,
         )
@@ -208,6 +252,8 @@ class Atlas(Generic[AtlasArray]):
                 references_list=additional_references,
                 data_path=self.root_dir,
                 resolution=self.resolution,
+                remote=self._remote,
+                fn_update=self.fn_update,
             )
         except KeyError:
             warnings.warn(
@@ -233,8 +279,8 @@ class Atlas(Generic[AtlasArray]):
 
     @property
     def orientation(self):
-        """Make orientation more accessible from class."""
-        return ATLAS_ORIENTATION
+        """Origin of the atlas axes, in brainglobe-space letters."""
+        return self.metadata["orientation"]
 
     @property
     def shape(self):
@@ -284,14 +330,15 @@ class Atlas(Generic[AtlasArray]):
 
         if not (resolution_path / "c").exists():
             print("Downloading template...")
-            remote_path = remote_url_s3.format(
-                f"{template_location}/{V3_TEMPLATE_NAME}/{dataset_path}/"
+            remote_path = (
+                f"{self._remote}/{template_location}"
+                f"/{V3_TEMPLATE_NAME}/{dataset_path}/"
             )
             self.fs.get(
                 remote_path,
                 resolution_path,
                 recursive=True,
-                callback=TqdmCallback(),
+                callback=AtlasCallback(self.fn_update),
             )
 
         data = multiscale.images[self._template_pyramid_level].data
@@ -331,14 +378,15 @@ class Atlas(Generic[AtlasArray]):
 
         if not (resolution_path / "c").exists():
             print("Downloading annotations...")
-            remote_path = remote_url_s3.format(
-                f"{annotation_location}/{V3_ANNOTATION_NAME}/{dataset_path}/"
+            remote_path = (
+                f"{self._remote}/{annotation_location}"
+                f"/{V3_ANNOTATION_NAME}/{dataset_path}/"
             )
             self.fs.get(
                 remote_path,
                 resolution_path,
                 recursive=True,
-                callback=TqdmCallback(),
+                callback=AtlasCallback(self.fn_update),
             )
 
         data = multiscale.images[self._annotation_pyramid_level].data
@@ -353,55 +401,81 @@ class Atlas(Generic[AtlasArray]):
 
         If a symmetric reference is used, the hemisphere information is
         generated by splitting the reference in half along the frontal axis.
-        If the reference has an odd number of voxels along the frontal axis,
-        the middle plane is assigned to the left hemisphere.
+        The first ``round(n / 2)`` planes go to the hemisphere the frontal
+        origin letter names (right for ``r``, left for ``l``), the rest to
+        the other. ``round`` rounds halves to even, so with an odd ``n`` the
+        middle plane goes to the first half for n = 7 but the second for
+        n = 5. Hemispheres are
+        also synthesized this way when the remote bucket holds no hemispheres
+        asset, rather than being downloaded.
+
+        Raises
+        ------
+        FileNotFoundError
+            If the atlas is asymmetric and the bucket holds a hemispheres
+            asset that is missing from the local cache.
         """
         if self._hemispheres is not None:
             return cast(AtlasArray, self._hemispheres)
 
-        # If reference is symmetric generate hemispheres block:
-        if self.metadata["symmetric"]:
+        annotation_location = self.metadata["annotation_set"]["location"][1:]
+        hemispheres_path = (
+            self.root_dir / annotation_location / V3_HEMISPHERES_NAME
+        )
+
+        # Synthesize when the atlas is symmetric, or when the bucket holds
+        # no hemispheres asset. The atlas-assets specification defines no
+        # such asset, so those atlases always take this branch. The bucket
+        # is only consulted when the local asset is missing, so a complete
+        # cache still loads offline; a locally missing but remotely present
+        # asset means an incomplete cache and must fail loudly below.
+        if self.metadata["symmetric"] or not (
+            hemispheres_path.exists()
+            or self.fs.exists(
+                f"{self._remote}/{annotation_location}/{V3_HEMISPHERES_NAME}"
+            )
+        ):
             shape = tuple(self.metadata["shape"])
             front_ax_idx = self.space.axes_order.index("frontal")
             split = round(shape[front_ax_idx] / 2)
 
+            # The frontal axis starts on the side its origin letter names,
+            # e.g. right for "asr" but left for atlas-assets' "asl".
+            first_value, second_value = (
+                self.right_hemisphere_value,
+                self.left_hemisphere_value,
+            )
+            if self.space.origin[front_ax_idx] == "l":
+                first_value, second_value = second_value, first_value
+
             if self.dask:
-                right_shape = list(shape)
-                right_shape[front_ax_idx] = split
-                left_shape = list(shape)
-                left_shape[front_ax_idx] -= split
+                first_shape = list(shape)
+                first_shape[front_ax_idx] = split
+                second_shape = list(shape)
+                second_shape[front_ax_idx] -= split
                 self._hemispheres = da.concatenate(
                     [
                         da.full(
-                            right_shape,
-                            self.right_hemisphere_value,
+                            first_shape,
+                            first_value,
                             dtype=HEMISPHERES_DTYPE,
                         ),
                         da.full(
-                            left_shape,
-                            self.left_hemisphere_value,
+                            second_shape,
+                            second_value,
                             dtype=HEMISPHERES_DTYPE,
                         ),
                     ],
                     axis=front_ax_idx,
                 )
             else:
-                stack = np.full(
-                    shape, self.right_hemisphere_value, dtype=HEMISPHERES_DTYPE
-                )
+                stack = np.full(shape, first_value, dtype=HEMISPHERES_DTYPE)
                 slices = [slice(None) for _ in range(3)]
                 slices[front_ax_idx] = slice(split, None)
-                stack[tuple(slices)] = self.left_hemisphere_value
+                stack[tuple(slices)] = second_value
 
                 self._hemispheres = stack
         else:
-            annotation_location = self.metadata["annotation_set"]["location"][
-                1:
-            ]
-            hemispheres_path = (
-                self.root_dir / annotation_location / V3_HEMISPHERES_NAME
-            )
-
             multiscale = nz.from_ngff_zarr(hemispheres_path)
             dataset_path = multiscale.metadata.datasets[
                 self._annotation_pyramid_level
@@ -410,14 +484,15 @@ class Atlas(Generic[AtlasArray]):
 
             if not (resolution_path / "c").exists():
                 print("Downloading hemispheres...")
-                remote_path = remote_url_s3.format(
-                    f"{annotation_location}/{V3_HEMISPHERES_NAME}/{dataset_path}/"
+                remote_path = (
+                    f"{self._remote}/{annotation_location}"
+                    f"/{V3_HEMISPHERES_NAME}/{dataset_path}/"
                 )
                 self.fs.get(
                     remote_path,
                     resolution_path,
                     recursive=True,
-                    callback=TqdmCallback(),
+                    callback=AtlasCallback(self.fn_update),
                 )
 
             data = multiscale.images[self._annotation_pyramid_level].data
@@ -449,6 +524,11 @@ class Atlas(Generic[AtlasArray]):
         int or string
             Hemisphere label.
 
+        Raises
+        ------
+        IndexError
+            If the coordinates fall outside the atlas stack. Negative
+            coordinates are not wrapped around to the far side.
         """
         hem = self.hemispheres[self._idx_from_coords(coords, microns)]
         if self.dask:
@@ -478,29 +558,33 @@ class Atlas(Generic[AtlasArray]):
             If outside atlas (structure gives key error),
             return "Outside atlas"
         hierarchy_lev : int or None
-            If specified, return parent node at thi hierarchy level.
+            If specified, return parent node at this hierarchy level.
 
         Returns
         -------
         int or string
             Structure containing the coordinates.
+
+        Raises
+        ------
+        IndexError
+            If the coordinates fall outside the atlas stack. Negative
+            coordinates are not wrapped around to the far side.
         """
         rid = self.annotation[self._idx_from_coords(coords, microns)]
         if self.dask:
             rid = int(rid.compute())
 
-        # If we want to cut the result at some high level of the hierarchy:
-        if hierarchy_lev is not None:
-            rid = self.structures[rid]["structure_id_path"][hierarchy_lev]
-
-        if as_acronym:
-            try:
+        try:
+            d = self.structures[rid]
+            # If we want to cut the result at some high level of the hierarchy:
+            if hierarchy_lev is not None:
+                rid = d["structure_id_path"][hierarchy_lev]
                 d = self.structures[rid]
-                return d["acronym"]
-            except KeyError:
-                return key_error_string
-        else:
-            return rid
+        except KeyError:
+            return key_error_string if as_acronym else rid
+
+        return d["acronym"] if as_acronym else rid
 
     # Meshes-related methods:
     def _get_from_structure(self, structure, key):
@@ -570,7 +654,7 @@ class Atlas(Generic[AtlasArray]):
         -------
             The mesh data for the root structure.
         """
-        return self.mesh_from_structure("root")
+        return self.mesh_from_structure(self.structures.tree.root)
 
     def root_meshfile(self):
         """
@@ -580,14 +664,27 @@ class Atlas(Generic[AtlasArray]):
         -------
             str: The path to the mesh file for the root structure.
         """
-        return self.meshfile_from_structure("root")
+        return self.meshfile_from_structure(self.structures.tree.root)
 
     def _idx_from_coords(self, coords, microns):
         # If microns are passed, convert:
         if microns:
             coords = [c / res for c, res in zip(coords, self.resolution)]
 
-        return tuple([int(c) for c in coords])
+        # Floor rather than truncate, so that e.g. -0.5 maps to voxel -1
+        # (outside the atlas) and not to voxel 0.
+        idx = tuple(math.floor(c) for c in coords)
+
+        # Negative indices would otherwise wrap around to the opposite
+        # side of the stack instead of failing like indices past its end.
+        for i, size in zip(idx, self.shape):
+            if not 0 <= i < size:
+                raise IndexError(
+                    f"Voxel {idx} is outside the atlas stack of shape "
+                    f"{self.shape}."
+                )
+
+        return idx
 
     def get_structure_ancestors(self, structure: Union[str, int]) -> List[str]:
         """Return a list of acronyms for all ancestors of a given structure.
@@ -741,7 +838,7 @@ class Atlas(Generic[AtlasArray]):
                 )
             except IndexError:
                 raise ValueError(
-                    f'Structure {self.structures[structure]["acronym"]} '
+                    f"Structure {self.structures[structure]['acronym']} "
                     f"has no descendants at hierarchy level {hierarchy_level}"
                 )
 
@@ -797,8 +894,9 @@ class Atlas(Generic[AtlasArray]):
             annotation_location = self.metadata["annotation_set"]["location"][
                 1:
             ]
-            remote_path = remote_url_s3.format(
-                f"{annotation_location}/{V3_ANNOTATION_MASKS_NAME}"
+            remote_path = (
+                f"{self._remote}/{annotation_location}"
+                f"/{V3_ANNOTATION_MASKS_NAME}"
                 f"/{dataset_path}/c/{index}/"
             )
             try:
@@ -806,7 +904,7 @@ class Atlas(Generic[AtlasArray]):
                     remote_path,
                     local_path,
                     recursive=True,
-                    callback=TqdmCallback(),
+                    callback=AtlasCallback(self.fn_update),
                 )
             except FileNotFoundError as e:
                 raise FileNotFoundError(
@@ -830,6 +928,8 @@ class AdditionalRefDict(UserDict):
         references_list: List[Dict[str, str]],
         data_path,
         resolution: Tuple[float, float, float],
+        remote=descriptors.DEFAULT_REMOTE,
+        fn_update: Callable | None = None,
         *args,
         **kwargs,
     ):
@@ -837,6 +937,8 @@ class AdditionalRefDict(UserDict):
         self.references_names = [ref["name"] for ref in references_list]
         self.references_dict = {ref["name"]: ref for ref in references_list}
         self.resolution = resolution
+        self.remote = remote
+        self.fn_update = fn_update
 
         super().__init__(*args, **kwargs)
 
@@ -892,15 +994,16 @@ class AdditionalRefDict(UserDict):
 
             if not (resolution_path / "c").exists():
                 print("Downloading template...")
-                remote_path = remote_url_s3.format(
-                    f"{additional_ref_location}/{V3_TEMPLATE_NAME}/{dataset_path}/"
+                remote_path = (
+                    f"{self.remote}/{additional_ref_location}"
+                    f"/{V3_TEMPLATE_NAME}/{dataset_path}/"
                 )
                 fs = s3fs.S3FileSystem(anon=True)
                 fs.get(
                     remote_path,
                     resolution_path,
                     recursive=True,
-                    callback=TqdmCallback(),
+                    callback=AtlasCallback(self.fn_update),
                 )
             self.data[key] = multiscale.images[pyramid_level].data.compute()
 

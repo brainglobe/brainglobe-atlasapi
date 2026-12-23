@@ -36,7 +36,7 @@ def generate_metadata_dict(
     version: str,
     shape: Tuple[int, int, int],
     additional_references: List[TemplateInfo],
-    atlas_packager: str,
+    atlas_packager: str | None,
     coordinate_space: CoordinateSpaceInfo,
     terminology: TerminologyInfo,
     annotation_set: AnnotationInfo,
@@ -69,7 +69,7 @@ def generate_metadata_dict(
         The shape (dimensions) of the atlas volume (e.g., (z, y, x)).
     additional_references : List[TemplateInfo]
         A list of additional reference links or citations.
-    atlas_packager : str
+    atlas_packager : str or None
         The name of the person or entity packaging the atlas.
     coordinate_space : CoordinateSpaceInfo
         Metadata for the coordinate space.
@@ -103,14 +103,25 @@ def generate_metadata_dict(
             raise InvalidURL(
                 "Ensure that the URL is valid and formatted correctly."
             )
-
+        except requests.exceptions.SSLError as error:
+            if "[SSL: CERTIFICATE_VERIFY_FAILED]" not in str(error):
+                raise
+            print(
+                "Warning: SSL certificate verification failed. This may"
+                " be due to an incorrectly configured SSL certificate"
+                " in the atlas link server."
+            )
     # Enforce correct format for symmetric, resolution and shape:
     assert isinstance(symmetric, bool)
     assert len(resolution) == 3
     assert len(shape) == 3
 
-    resolution = tuple([float(v) for v in resolution])
-    shape = tuple(int(v) for v in shape)
+    resolution = (
+        float(resolution[0]),
+        float(resolution[1]),
+        float(resolution[2]),
+    )
+    shape = (int(shape[0]), int(shape[1]), int(shape[2]))
 
     assert isinstance(additional_references, list)
 

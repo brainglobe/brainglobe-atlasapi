@@ -13,6 +13,7 @@ from brainglobe_atlasapi.atlas_generation.validate_atlases import (
     catch_missing_structures,
     get_all_validation_functions,
     validate_additional_references,
+    validate_annotation_regions_in_hierarchy,
     validate_annotation_symmetry,
     validate_atlas_files,
     validate_atlas_name,
@@ -634,3 +635,30 @@ def test_validate_unique_acronyms_fail(mocker, atlas):
     error_message = str(exc_info.value)
     assert "brain" in error_message
     assert "Brain Duplicate" in error_message
+
+
+def test_validate_annotation_regions_in_hierarchy_pass(atlas):
+    """Verify a valid atlas passes annotation-in-hierarchy validation."""
+    assert validate_annotation_regions_in_hierarchy(atlas) is True
+    assert (
+        validate_annotation_regions_in_hierarchy
+        in get_all_validation_functions()
+    )
+
+
+def test_validate_annotation_regions_in_hierarchy_fail(mocker, atlas):
+    """Verify annotation IDs absent from the hierarchy fail validation."""
+    invalid_annotation = atlas.annotation.copy()
+    invalid_annotation[0, 0, 0] = 999999
+    invalid_annotation[0, 0, 1] = 999998
+    mocker.patch(
+        "brainglobe_atlasapi.BrainGlobeAtlas.annotation",
+        new_callable=mocker.PropertyMock,
+        return_value=invalid_annotation,
+    )
+
+    with pytest.raises(
+        AssertionError,
+        match=r"\[999998, 999999\].*not in the atlas hierarchy",
+    ):
+        validate_annotation_regions_in_hierarchy(atlas)

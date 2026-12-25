@@ -17,6 +17,7 @@ from brainglobe_atlasapi.atlas_generation.validate_atlases import (
     validate_atlas_files,
     validate_atlas_name,
     validate_atlas_name_listed,
+    validate_component_versions,
     validate_image_dimensions,
     validate_mesh_matches_image_extents,
     validate_metadata,
@@ -606,6 +607,77 @@ def test_validate_nested_metadata_structure_non_dict_metadata(
     )
     with pytest.raises(AssertionError, match=expected_error_message):
         validate_nested_metadata_structure(atlas)
+
+
+def test_validate_component_versions_passes(atlas):
+    """Verify `validate_component_versions` passes for a valid atlas.
+
+    Parameters
+    ----------
+    atlas : BrainGlobeAtlas
+        A valid BrainGlobeAtlas instance.
+    """
+    assert validate_component_versions(atlas)
+
+
+@pytest.mark.parametrize(
+    ["metadata_transform", "expected_error_message"],
+    [
+        pytest.param(
+            lambda metadata: metadata["template"].update({"version": "2.0"}),
+            re.escape(
+                "template.version '2.0' does not match the version folder"
+            ),
+            id="version disagrees with location",
+        ),
+        pytest.param(
+            lambda metadata: metadata["coordinate_space"]["template"].update(
+                {
+                    "version": "9.9",
+                    "location": "/templates/made-up-test-template/9_9",
+                }
+            ),
+            re.escape("coordinate_space.template version folder not found"),
+            id="missing nested version folder",
+        ),
+        pytest.param(
+            lambda metadata: metadata["additional_references"].append(
+                {
+                    "name": "missing-reference",
+                    "version": "1.0",
+                    "location": "/templates/missing-reference/1_0",
+                }
+            ),
+            re.escape(
+                "additional_references[missing-reference] "
+                "version folder not found"
+            ),
+            id="missing additional reference folder",
+        ),
+    ],
+)
+def test_validate_component_versions_negative(
+    atlas, metadata_transform, expected_error_message
+):
+    """Verify `validate_component_versions` fails with a message
+    identifying the failing entry when a version is wrong or missing.
+
+    Parameters
+    ----------
+    atlas : BrainGlobeAtlas
+        A BrainGlobeAtlas instance.
+    metadata_transform : callable
+        Function that mutates a deep copy of `atlas.metadata` in place
+        to introduce a specific version fault.
+    expected_error_message : str
+        Regex matching the expected AssertionError message.
+    """
+    mutated_metadata = copy.deepcopy(atlas.metadata)
+    metadata_transform(mutated_metadata)
+    atlas.metadata = mutated_metadata
+
+    with pytest.raises(AssertionError, match=expected_error_message):
+        validate_component_versions(atlas)
 
 
 def test_validate_unique_acronyms_fail(mocker, atlas):

@@ -3,7 +3,7 @@
 import json
 import os
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import get_args
 
 import numpy as np
@@ -757,6 +757,86 @@ def validate_nested_metadata_structure(atlas: BrainGlobeAtlas) -> bool:
     return True
 
 
+def validate_component_versions(atlas: BrainGlobeAtlas) -> bool:
+    """Validate that each component's version matches its location.
+
+    For every component entry in the metadata (the top-level `template`,
+    `annotation_set`, `terminology` and `coordinate_space`, the nested
+    `template` and `terminology` in `annotation_set`, the nested
+    `template` in `coordinate_space`, and each additional reference),
+    checks that the `version` field, with "." replaced by "_", is the
+    version folder at the end of its `location`.
+
+    For the nested entries and the additional references, whose files
+    `validate_atlas_files` does not check, also checks that the version
+    folder exists locally.
+
+    Versions are compared as opaque strings, and `coordinate_space.template`
+    is not compared with the top-level `template`.
+
+    Parameters
+    ----------
+    atlas : BrainGlobeAtlas
+        The BrainGlobeAtlas object to validate.
+
+    Returns
+    -------
+    bool
+        True if every entry's version matches its location and every
+        version folder not covered by `validate_atlas_files` exists.
+
+    Raises
+    ------
+    AssertionError
+        If an entry's version does not match the version folder at the
+        end of its location, or if the version folder of a nested entry
+        or an additional reference does not exist.
+    """
+    metadata = atlas.metadata
+
+    top_level_entries = [
+        (key, metadata[key])
+        for key in (
+            "template",
+            "annotation_set",
+            "terminology",
+            "coordinate_space",
+        )
+    ]
+    # Entries whose files validate_atlas_files does not check.
+    unchecked_entries = [
+        ("annotation_set.template", metadata["annotation_set"]["template"]),
+        (
+            "annotation_set.terminology",
+            metadata["annotation_set"]["terminology"],
+        ),
+        (
+            "coordinate_space.template",
+            metadata["coordinate_space"]["template"],
+        ),
+    ] + [
+        (f"additional_references[{reference['name']}]", reference)
+        for reference in metadata.get("additional_references", [])
+    ]
+
+    for label, entry in top_level_entries + unchecked_entries:
+        expected_folder = entry["version"].replace(".", "_")
+        location_folder = PurePosixPath(entry["location"]).name
+        assert expected_folder == location_folder, (
+            f"{label}.version {entry['version']!r} does not match the "
+            f"version folder {location_folder!r} at the end of its "
+            f"location {entry['location']!r}."
+        )
+
+    for label, entry in unchecked_entries:
+        version_folder = Path(atlas.root_dir) / entry["location"].lstrip("/")
+        assert version_folder.is_dir(), (
+            f"{label} version folder not found at {version_folder}."
+        )
+
+    return True
+
+
 def report_validation_results(validation_results: dict) -> None:
     """
     Print a summary of atlas validation results.
@@ -815,6 +895,7 @@ def get_all_validation_functions():
         validate_atlas_name,
         validate_atlas_name_listed,
         validate_nested_metadata_structure,
+        validate_component_versions,
     ]
 
 

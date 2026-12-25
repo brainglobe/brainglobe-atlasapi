@@ -1,8 +1,9 @@
-"""Package the swc_female_rat rat brain atlas (50 µm) in BrainGlobe format.
+"""Package the swc_female_rat rat brain atlas (25 µm) in BrainGlobe V3 format.
 
 This version:
-- Downloads template, annotation, and structures files from remote URLs
+- Downloads source files from the versioned GIN release
 - Uses annotation labels with Waxholm IDs
+- Packages the atlas using BrainGlobe Atlas API V3
 """
 
 __version__ = "0"
@@ -28,39 +29,41 @@ from brainglobe_atlasapi.structure_tree_util import get_structures_tree
 # -------------------------------------------------------------------------
 
 ATLAS_NAME = "swc_female_rat"
-SPECIES = "Rattus norvegicus"
+SPECIES = "Rat (Rattus norvegicus)"
 ATLAS_LINK = ""
 CITATION = "unpublished"
 ORIENTATION = "asr"
-RESOLUTION = (50, 50, 50)
+RESOLUTION = (25, 25, 25)
 ROOT_ID = 10000  # Waxholm root
 ATLAS_PACKAGER = "Viktor Plattner, v.plattner@ucl.ac.uk"
 
-# File names on GIN.
-TEMPLATE_FILENAME = "template_sharpen_shapeupdate_orig-asr_aligned.nii.gz"
-ANNOTATION_FILENAME = "WHS_SD_annotation_template_space_cleaned.nii.gz"
-STRUCTURES_ILF_FILENAME = "WHS_SD_rat_atlas_v4.01_labels.ilf"
+# Versioned GIN release containing the atlas source files.
+GIN_RELEASE_URL = (
+    "https://gin.g-node.org/BrainGlobe/swc_rat_atlas_materials/raw/atlas-v1.0"
+)
 
-# Links to the atlas files (GIN repository).
+# File names in the versioned GIN release.
+TEMPLATE_FILENAME = "reference.nii.gz"
+ANNOTATION_FILENAME = "annotation.nii.gz"
+STRUCTURES_ILF_FILENAME = "whs_sd_v4.01_labels.ilf"
+
+# Links to the atlas files.
 TEMPLATE_URL = (
-    f"https://gin.g-node.org/BrainGlobe/swc_rat_atlas_materials/"
-    f"raw/master/packaging/{RESOLUTION[1]}um/{TEMPLATE_FILENAME}"
+    f"{GIN_RELEASE_URL}/packaging/swc_female_rat/"
+    f"{RESOLUTION[1]}um/{TEMPLATE_FILENAME}"
 )
 ANNOTATION_URL = (
-    f"https://gin.g-node.org/BrainGlobe/swc_rat_atlas_materials/"
-    f"raw/master/packaging/{RESOLUTION[1]}um/{ANNOTATION_FILENAME}"
+    f"{GIN_RELEASE_URL}/packaging/swc_female_rat/"
+    f"{RESOLUTION[1]}um/{ANNOTATION_FILENAME}"
 )
-STRUCTURES_ILF_URL = (
-    f"https://gin.g-node.org/BrainGlobe/swc_rat_atlas_materials/"
-    f"raw/master/packaging/{STRUCTURES_ILF_FILENAME}"
-)
+STRUCTURES_ILF_URL = f"{GIN_RELEASE_URL}/packaging/{STRUCTURES_ILF_FILENAME}"
 
-# Hashes for the atlas files. Modify these if the files are updated.
+# SHA-256 hashes for the files in the atlas-v1.0 GIN release.
 TEMPLATE_HASH = (
-    "7aed7300fdec07c601f376ffe7b77da059fcb6a46e568e99125e473e08e75c8a"
+    "64fe376a91732b2bb321f2b6412851bc512228dc4b10a893887f7e594dbbd588"
 )
 ANNOTATION_HASH = (
-    "bf7ace23df27a1037d494cac030d07e2a45bc26df5cf611b5563598a581116b8"
+    "815dbc3dac9e37c67133cda0086c8ba61a010b47358865db0ca9b848ed56e2ec"
 )
 STRUCTURES_ILF_HASH = (
     "dd0de0cfb3ae22a8e5666d11df846afa465aa5c5c2dd02af68720488633d2a65"
@@ -75,7 +78,7 @@ def download_atlas_files(
     download_dir_path: Path,
     atlas_file_url: str,
     filename: str,
-    known_hash: str | None = None,
+    known_hash: str = None,
 ):
     """Download atlas files."""
     utils.check_internet_connection()
@@ -168,10 +171,8 @@ def create_meshes(work_dir, annotated_volume, structures):
 # -------------------------------------------------------------------------
 
 
-def create_atlas(
-    working_dir: Path,
-):
-    """Package the swc_female_rat atlas."""
+def create_atlas(working_dir: Path):
+    """Package the swc_female_rat atlas in BrainGlobe V3 format."""
     assert len(ORIENTATION) == 3, (
         f"Orientation is not 3 characters, got {ORIENTATION}"
     )
@@ -227,21 +228,24 @@ def create_atlas(
     # Mask reference to brain voxels only
     reference_stack *= annotation_stack > 0
 
+    # Scale reference intensities to the full uint16 range
     dmin = np.min(reference_stack)
     dmax = np.max(reference_stack)
     drange = dmax - dmin
+
     if drange == 0:
         raise ValueError(
             "Reference stack has zero range (all values are identical)"
         )
-    dscale = (2**16 - 1) / drange  # Scale to full uint16 range
+
+    dscale = (2**16 - 1) / drange
     reference_stack = (reference_stack - dmin) * dscale
     reference_stack = reference_stack.astype(np.uint16)
 
     # Hemispheres stack
     hemispheres_stack = None
 
-    # Save regions list json
+    # Save intermediate structures list
     with open(working_dir / "structures.json", "w") as f:
         json.dump(structures, f, indent=2)
 
@@ -251,9 +255,10 @@ def create_atlas(
         working_dir, annotation_stack, structures
     )
 
-    # Wrap up into BrainGlobe atlas zip
-    print("Finalising atlas")
-    output_filename = wrapup_atlas_from_data(
+    # Package atlas in BrainGlobe V3 format
+    print("Finalising atlas in V3 format")
+
+    output_dir = wrapup_atlas_from_data(
         atlas_name=ATLAS_NAME,
         atlas_minor_version=__version__,
         citation=CITATION,
@@ -269,12 +274,12 @@ def create_atlas(
         working_dir=working_dir,
         atlas_packager=ATLAS_PACKAGER,
         hemispheres_stack=hemispheres_stack,
-        cleanup_files=False,
-        compress=True,
         scale_meshes=True,
     )
 
-    return output_filename
+    print(f"Atlas packaging complete: {output_dir}")
+
+    return output_dir
 
 
 # -------------------------------------------------------------------------
@@ -282,6 +287,6 @@ def create_atlas(
 # -------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    bg_root_dir = DEFAULT_WORKDIR / ATLAS_NAME
+    bg_root_dir = DEFAULT_WORKDIR / "swc_female_rat_v3"
     bg_root_dir.mkdir(exist_ok=True, parents=True)
     create_atlas(bg_root_dir)

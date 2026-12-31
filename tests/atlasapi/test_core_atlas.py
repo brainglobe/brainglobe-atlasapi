@@ -214,6 +214,23 @@ def test_data_from_coords_out_of_brain_with_hierarchy_lev(atlas):
     )
 
 
+def test_hemisphere_from_coords_unannotated_voxel(atlas):
+    """Querying a background hemisphere voxel (0) does not wrap to 'right'."""
+    coords = (1, 1, 1)
+    atlas._hemispheres = np.zeros(atlas.shape, dtype=np.uint8)
+    assert atlas.hemisphere_from_coords(coords) == 0
+    assert (
+        atlas.hemisphere_from_coords(coords, as_string=True) == "Outside atlas"
+    )
+
+    atlas._hemispheres[coords] = atlas.right_hemisphere_value
+    assert atlas.hemisphere_from_coords(coords, as_string=True) == "right"
+
+    atlas._hemispheres[coords] = 99
+    with pytest.raises(ValueError, match="Unexpected hemisphere label"):
+        atlas.hemisphere_from_coords(coords, as_string=True)
+
+
 def test_data_from_coords_with_hierarchy_lev(atlas):
     """Querying an annotated voxel with hierarchy_lev returns the ancestor at
     that level.

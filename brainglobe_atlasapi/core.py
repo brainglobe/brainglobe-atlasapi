@@ -516,7 +516,8 @@ class Atlas(Generic[AtlasArray]):
         microns : bool
             If true, coordinates are interpreted in microns.
         as_string : bool
-            If true, returns "left" or "right".
+            If true, returns "left" or "right" (or "Outside atlas" when the
+            hemisphere label is 0).
 
 
         Returns
@@ -529,12 +530,23 @@ class Atlas(Generic[AtlasArray]):
         IndexError
             If the coordinates fall outside the atlas stack. Negative
             coordinates are not wrapped around to the far side.
+        ValueError
+            If ``as_string=True`` and the voxel has an unexpected non-zero
+            hemisphere label.
         """
         hem = self.hemispheres[self._idx_from_coords(coords, microns)]
         if self.dask:
             hem = int(hem.compute())
         if as_string:
-            hem = ["left", "right"][hem - 1]
+            hemisphere_names = {
+                self.left_hemisphere_value: "left",
+                self.right_hemisphere_value: "right",
+            }
+            if hem in hemisphere_names:
+                return hemisphere_names[hem]
+            if hem == 0:
+                return "Outside atlas"
+            raise ValueError(f"Unexpected hemisphere label: {hem}")
         return hem
 
     def structure_from_coords(

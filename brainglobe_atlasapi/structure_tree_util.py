@@ -68,6 +68,11 @@ def get_structures_tree(structures_list: List[Dict]) -> Tree:
     id_to_acronym_map = {s["id"]: s["acronym"] for s in structures_list}
 
     root = _find_root(structures_list)
+    if root not in id_to_acronym_map:
+        raise ValueError(
+            f"Root structure id {root} is referenced in structure_id_path "
+            "but missing from structures_list."
+        )
     root_acronym = id_to_acronym_map[root]
 
     tree = Tree()
@@ -142,6 +147,8 @@ def _find_root(structures_list: List[Dict]) -> int:
 
 def preorder_depth_first_search(tree: Tree) -> Generator[Node, None, None]:
     """Yield nodes in a pre-order depth first traversal of the tree."""
+    if tree.root is None:
+        return
     root_node = tree.nodes[tree.root]
 
     stack = deque([root_node])
@@ -157,6 +164,8 @@ def preorder_depth_first_search(tree: Tree) -> Generator[Node, None, None]:
 
 def preorder_breadth_first_search(tree: Tree) -> Generator[Node, None, None]:
     """Yield nodes in a pre-order breadth first traversal of the tree."""
+    if tree.root is None:
+        return
     root_node = tree.nodes[tree.root]
 
     queue = deque([root_node])
@@ -171,6 +180,8 @@ def preorder_breadth_first_search(tree: Tree) -> Generator[Node, None, None]:
 
 def postorder_depth_first_search(tree: Tree) -> Generator[Node, None, None]:
     """Yield nodes in post-order depth first traversal (leaves first)."""
+    if tree.root is None:
+        return
 
     def _postorder(node_id):
         for child in tree.children(node_id):

@@ -1,10 +1,12 @@
 """Test the structure tree utility functions."""
 
 import pytest
+from treelib import Tree
 
 from brainglobe_atlasapi.structure_tree_util import (
     get_structures_tree,
     postorder_depth_first_search,
+    preorder_breadth_first_search,
     preorder_depth_first_search,
 )
 
@@ -192,3 +194,34 @@ def test_no_paths_raises():
 
     with pytest.raises(ValueError, match="root structure"):
         get_structures_tree(pathless)
+
+
+def test_missing_root_record_raises_value_error():
+    """A majority root ID missing from structures_list raises ValueError."""
+    dangling = [
+        {"acronym": "a", "id": 2, "structure_id_path": [999, 2]},
+        {"acronym": "b", "id": 3, "structure_id_path": [999, 3]},
+    ]
+
+    with pytest.raises(ValueError, match="999"):
+        get_structures_tree(dangling)
+
+
+def test_preorder_bfs():
+    """Test breadth-first traversal of the structure tree."""
+    tree = mock_tree()
+    order = [node.identifier for node in preorder_breadth_first_search(tree)]
+    assert order == [997, 8, 73, 567, 343, 1129]
+
+
+@pytest.mark.parametrize(
+    "traversal",
+    [
+        preorder_depth_first_search,
+        preorder_breadth_first_search,
+        postorder_depth_first_search,
+    ],
+)
+def test_traversals_handle_empty_tree(traversal):
+    """Empty trees yield no nodes across all traversal helpers."""
+    assert list(traversal(Tree())) == []
